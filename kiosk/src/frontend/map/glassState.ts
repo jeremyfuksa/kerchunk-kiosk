@@ -59,7 +59,7 @@ export function gridTick(now: number, stepMs: number): number {
 }
 
 /** The first grid tick strictly after `now` (float guard included). */
-function nextTick(now: number, stepMs: number): number {
+export function nextTick(now: number, stepMs: number): number {
   let t = gridTick(now, stepMs) + stepMs;
   while (t <= now) t += stepMs;
   return t;
