@@ -1,4 +1,5 @@
 import { createServer as httpCreateServer, type IncomingMessage, type ServerResponse, type Server } from "node:http";
+import { TEST_STORM, TEST_STORM_CENTER } from "./lightning/testStorm.js";
 import { readFileSync, existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, normalize, extname } from "node:path";
@@ -1019,6 +1020,26 @@ export function createServer(deps: ServerDeps): { server: Server; getConfig: () 
         ...(clear ? {} : { counties }),
       });
       return json(res, 200, { ok: true });
+    }
+
+    // Wall preview / thermal A/B driver: replay a real 10-minute storm through
+    // the WS only (not the feed's buffer, so a page reload drops it). Re-based
+    // so the first flash blooms on the wall's next tick and shifted onto the QTH.
+    if (method === "POST" && path === "/api/test/lightning") {
+      const body = await readBody(req).catch(() => undefined);
+      if (body?.clear === true) {
+        deps.wsHub.broadcast({ type: "lightning", flashes: [], clear: true, ts: Date.now() });
+        return json(res, 200, { ok: true, flashes: 0 });
+      }
+      const delay = config.display?.glass?.lightning?.replayDelayMs ?? 75_000;
+      const start = Date.now() - delay + 2_000;
+      const dLat = (config.display?.weatherLat ?? TEST_STORM_CENTER.lat) - TEST_STORM_CENTER.lat;
+      const dLon = (config.display?.weatherLon ?? TEST_STORM_CENTER.lon) - TEST_STORM_CENTER.lon;
+      const flashes = TEST_STORM.map(([s, lat, lon, energyFj, areaKm2]) => ({
+        t: start + Math.round(s * 1000), lat: lat + dLat, lon: lon + dLon, energyFj, areaKm2,
+      }));
+      deps.wsHub.broadcast({ type: "lightning", flashes, ts: Date.now() });
+      return json(res, 200, { ok: true, flashes: flashes.length });
     }
 
     // Wall preview driver: play a synthetic transmission on a located channel
