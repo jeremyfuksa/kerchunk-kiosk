@@ -191,6 +191,9 @@ describe("GlassLayer optional strike shader", () => {
   it("without getStrikes the strike shader is never linked", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect(setup(false).status).toBe("on");
+  });
+});
+
 describe("GlassLayer.setPaused (CB stage, spec 2026-10-14)", () => {
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
