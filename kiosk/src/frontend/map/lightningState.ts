@@ -72,7 +72,10 @@ export class LightningState {
     let pending = Infinity;
     for (const [k, s] of this.byKey) {
       const i = Math.round((cur - s.fireAt) / step);
-      if (i >= steps) { this.byKey.delete(k); continue; }
+      // Tombstone: keep the dedupe key one extra tick (bloomSteps 1) so a WS/backfill
+      // re-delivery can't reschedule it. Renders nothing, doesn't affect nextChangeAt.
+      if (i >= Math.max(steps, 2)) { this.byKey.delete(k); continue; }
+      if (i >= steps) continue;
       if (i < 0) { pending = Math.min(pending, s.fireAt); continue; }
       strikes.push({
         lat: s.f.lat, lng: s.f.lon,

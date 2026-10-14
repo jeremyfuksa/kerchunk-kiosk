@@ -45,6 +45,8 @@ describe("LightningState", () => {
     s.add([fl(BASE + 2_345)], BASE);
     const at = s.frame(BASE).nextChangeAt!;
     expect(at % 3000).toBe(0);
+    // of two consecutive lightning ticks exactly one is on the 6000-ms smoke grid
+    expect([at, at + 3000].filter((x) => x % 6000 === 0)).toHaveLength(1);
   });
 
   it("the same flash via WS and backfill blooms once", () => {
@@ -76,6 +78,18 @@ describe("LightningState", () => {
     const s = new LightningState({ ...K, maxBlooms: 2 });
     s.add([fl(BASE, { energyFj: 1, lat: 1 }), fl(BASE, { energyFj: 1000, lat: 2 }), fl(BASE, { energyFj: 10, lat: 3 })], BASE);
     expect(s.frame(BASE + 75_000).strikes.map((x) => x.lat)).toEqual([2, 3]);
+  });
+
+  it("bloomSteps 1: a re-delivered flash after its bloom ends does not bloom again", () => {
+    const s = new LightningState({ ...K, bloomSteps: 1 });
+    const fire = BASE + 78_000;
+    s.add([fl(BASE + 1_000)], BASE);
+    expect(s.frame(fire).strikes).toHaveLength(1);
+    expect(s.frame(fire + 3_000).strikes).toHaveLength(0);
+    s.add([fl(BASE + 1_000)], fire + 3_000);
+    expect(s.frame(fire + 6_000).strikes).toHaveLength(0);
+    expect(s.frame(fire + 3_000).nextChangeAt).toBeNull();
+    expect(s.frame(fire + 6_000).nextChangeAt).toBeNull();
   });
 
   it("clear() drops everything pending", () => {
