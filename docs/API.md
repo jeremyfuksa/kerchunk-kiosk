@@ -32,7 +32,7 @@ What the scanner is doing right now.
 ```jsonc
 {
   "state": "running",        // EngineState: "stopped" | "starting" | "running" | "error"
-  "mode": "scan",            // "scan" | "weather" | "monitor"
+  "mode": "scan",            // "scan" | "weather" | "monitor" | "cb"
   "monitor": null,           // Channel object when mode is "monitor", else null
   "scanCount": 42,           // channels the current mode actually scans (0 = standby)
   "muted": false,            // speaker mute (doesn't restart the engine, so it's polled)
@@ -121,7 +121,7 @@ these appear under `GET /api/config`):
 | --- | --- | --- |
 | POST | `/api/scan/start` / `/api/scan/stop` | Start/stop the engine → `{ state }`. |
 | POST | `/api/scan/skip` | Hop off the current channel (optional `{ holdoffSeconds }`). |
-| POST | `/api/mode` | `{ mode: "scan" \| "weather" }` (weather requires a configured weather channel). |
+| POST | `/api/mode` | `{ mode: "scan" \| "weather" \| "cb" }` (weather requires a configured weather channel). `cb` = CB-only listening: the scanner tunes just the CB channels in `config.cb.channels` (default: as many as one window holds — `scan.lanesPerGroup` — with channels 6, 9 and 19 always in; AM, always audible, no Close Call); hits land in history tagged `cb` with no location. A SAME break-in preempts CB and returns to CB. |
 | POST | `/api/monitor` | Park on one frequency: `{ freq, mode?, alphaTag? }` → monitor mode. |
 | POST | `/api/monitor/stop` | Back to scanning. |
 | POST | `/api/audio/volume` | `{ percent: 0–100 }` → amixer + persisted config. |
@@ -193,7 +193,7 @@ additionally removes orphans (recorded on a hit that never filed) and enforces
 | POST | `/api/system/power` | `{ "action": "reboot" \| "poweroff" }` → `202`, then the helpers stop and `sudo systemctl <action>` runs (`400` unknown action, `503` when unavailable, e.g. tests). |
 | POST | `/api/test/alert` | Fire a canned SAME alert banner for design/verification (`{ alphaTag }`; `{ "clear": true }` dismisses). |
 | POST | `/api/test/lightning` | Wall preview / thermal A/B: broadcasts a real 229-flash, 10-minute storm (KC, 2026-10-14) as one WS `lightning` event, re-based so it starts on the wall's next tick and shifted onto the QTH. `{ clear: true }` drops pending flashes on the wall. Not stored in the feed buffer. → `{ ok, flashes }`. |
-| POST | `/api/test/tx` | Wall preview: play a synthetic transmission (`active` → `audible` → `signal`… → `release` → `audible(null)`) on a located channel over the WS only — no engine/audio/history. `{ channelId?, holdMs?, lat?, lon? }` (random located channel; hold 6000 ms, clamped 1000–60000; `lat`/`lon` override the broadcast location) → `{ ok, channelId, holdMs }`; `404` if none. |
+| POST | `/api/test/tx` | Wall preview: play a synthetic transmission (`active` → `audible` → `signal`… → `release` → `audible(null)`) on a located channel over the WS only — no engine/audio/history. `{ channelId?, holdMs?, lat?, lon? }` (random located channel; hold 6000 ms, clamped 1000–60000; `lat`/`lon` override the broadcast location). A `cb_<n>` channelId (1–40) previews a CB transmission (no location; drives the CB wall). → `{ ok, channelId, holdMs }`; `404` if none. |
 
 ### WebSocket `/ws`
 
