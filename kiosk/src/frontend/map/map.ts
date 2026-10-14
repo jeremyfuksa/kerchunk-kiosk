@@ -5,6 +5,9 @@ import { onWind } from "../lib/wind.js";
 import { coverageRadiusM } from "./blips.js";
 import { AircraftLayer } from "./aircraft.js";
 import { GlassLayer } from "./glassLayer.js";
+import { LightningState } from "./lightningState.js";
+import { LightningSync, httpFetchSince } from "./lightningSync.js";
+import type { Flash } from "../../backend/lightning/types.js";
 import { RadarSync, httpRadarFetchers } from "./radarSync.js";
 import { GlassState, RELEASE_MS, windDir, type GlassSite } from "./glassState.js";
 import { hexToGlowRgb } from "./glassMath.js";
@@ -243,6 +246,15 @@ export async function mountActivityMap(host: HTMLElement, opts: ActivityMapOptio
     // context. Radar is IEM's real n0q composite, cropped by the backend
     // (/api/radar) and crossfaded between scans. Needs a vector map (Map ID).
     const display = cfg.display!;
+    // Lightning (spec 2026-10-13): GLM flashes replayed as cloud blooms on a
+    // shared tick. Needs the glass; a disabled backend feed just 404s (no blooms).
+    const lk = display.glass.lightning;
+    const lightning = mapId && lk.enabled
+      ? new LightningState({
+          stepMs: lk.stepMs, replayDelayMs: lk.replayDelayMs, bloomSteps: lk.bloomSteps,
+          bloomIntensity: lk.bloomIntensity, bloomScale: lk.bloomScale, maxBlooms: lk.maxBlooms,
+        })
+      : null;
     const glassState = new GlassState({
       growMs: display.glass.txGrowMs, releaseMs: RELEASE_MS, ttlMs: TX_TTL_MS,
       holdFps: display.glass.holdFps, signalSteps: display.glass.signalSteps,
@@ -253,7 +265,10 @@ export async function mountActivityMap(host: HTMLElement, opts: ActivityMapOptio
     // Smoke drifts with the dashboard's /api/weather wind (lib/wind.ts): no
     // poll of our own. A wind change turns live smoke where it is (a bend).
     const glass = mapId
-      ? new GlassLayer({ map, home, knobs: display.glass, getFrame: (now) => glassState.frame(now) })
+      ? new GlassLayer({
+          map, home, knobs: display.glass, getFrame: (now) => glassState.frame(now),
+          ...(lightning ? { getStrikes: (now: number) => lightning.frame(now) } : {}),
+        })
       : null;
     onWind((w) => {
       glassState.setWind(w, Date.now());
@@ -288,6 +303,18 @@ export async function mountActivityMap(host: HTMLElement, opts: ActivityMapOptio
       pollRadar();
       setInterval(pollRadar, display.radar.refreshMs);
       setInterval(() => { if (!glass?.off) radarSync.checkStale(); }, 30_000);
+    }
+    const strikesIn = (flashes: Flash[]): void => {
+      if (!lightning || !glass || glass.off) return;
+      const at = lightning.add(flashes, Date.now());
+      if (at !== null) glass.redrawAt(at);
+    };
+    const lightningSync = lightning && glass
+      ? new LightningSync({ fetchSince: httpFetchSince, onFlashes: strikesIn, lookbackMs: lk.replayDelayMs + 30_000 })
+      : null;
+    if (lightningSync) {
+      void lightningSync.poll();
+      setInterval(() => { if (!glass?.off) void lightningSync.poll(); }, 60_000);
     }
 
     // Kiosk render diagnostic (one journal line per page load): which renderer
@@ -643,6 +670,9 @@ export async function mountActivityMap(host: HTMLElement, opts: ActivityMapOptio
         }
       } else if (ev.type === "radar") {
         pollRadar(); // a new scan landed — fetch it once
+      } else if (ev.type === "lightning") {
+        if (ev.clear) { lightning?.clear(); poke(); }
+        else lightningSync?.ingest(ev.flashes);
       } else if (ev.type === "aircraft") {
         // Full snapshot each poll — reconcile the marker set. The aircraft
         // layer manages its own Google Maps markers, independent of the glass.

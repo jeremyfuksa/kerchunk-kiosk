@@ -6,7 +6,8 @@
 // GL state discipline: Google owns this context. Every draw saves what it
 // touches and restores it, and all texture uploads happen inside onDraw
 // (never from a fetch callback), so we never fight the map renderer.
-import { RADAR_VS, RADAR_FS, FX_VS, FX_FS, SMOKE_FS } from "./glassShaders.js";
+import { RADAR_VS, RADAR_FS, FX_VS, FX_FS, SMOKE_FS, STRIKE_FS } from "./glassShaders.js";
+import { MAX_STRIKES, minAt, type StrikeFrame } from "./lightningState.js";
 import {
   MAX_FRONTS, MAX_PUFFS, STEP_WRAP, SmokeCache, mercatorOffsetM, clipToPx, paceDelay,
   type GlassFrame,
@@ -30,6 +31,8 @@ export interface GlassLayerOptions {
   home: { lat: number; lng: number };
   knobs: GlassKnobs;
   getFrame: (now: number) => GlassFrame;
+  /** Lightning blooms (spec 2026-10-13); absent = no strike pass. */
+  getStrikes?: (now: number) => StrikeFrame;
 }
 
 // Fallback: if Google drops a requested redraw, retry after this long.
@@ -48,6 +51,9 @@ export class GlassLayer {
   private fxProg: Prog | null = null;
   private windGl: [number, number] = [0, 0];   // downwind unit, gl px (+y north); calm = 0,0
   private smokeProg: Prog | null = null;
+  private strikeProg: Prog | null = null;
+  private readonly strikeBuf = new Float32Array(MAX_STRIKES * 4);
+  private lastStrikes: StrikeFrame | null = null;
   private smokeFbo: WebGLFramebuffer | null = null;
   private smokeTex: WebGLTexture | null = null;
   private smokeSize: [number, number] = [0, 0];
@@ -85,7 +91,7 @@ export class GlassLayer {
     this.ov = new google.maps.WebGLOverlayView();
     this.ov.onAdd = () => {};
     this.ov.onContextRestored = ({ gl }: { gl: WebGLRenderingContext | Gl }) => this.init(gl);
-    this.ov.onContextLost = () => { this.gl = null; this.radarProg = this.fxProg = this.smokeProg = null; this.smokeFbo = null; this.smokeTex = null; this.smokeSize = [0, 0]; this.smokeCache.invalidate(); this.meshVao = this.fxVao = null; this.tex = [null, null]; this.meshBounds = null; this.fade.contextLost(); this.pending = this.last; };
+    this.ov.onContextLost = () => { this.gl = null; this.radarProg = this.fxProg = this.smokeProg = this.strikeProg = null; this.smokeFbo = null; this.smokeTex = null; this.smokeSize = [0, 0]; this.smokeCache.invalidate(); this.meshVao = this.fxVao = null; this.tex = [null, null]; this.meshBounds = null; this.fade.contextLost(); this.pending = this.last; };
     this.ov.onDraw = ({ gl, transformer }: { gl: Gl; transformer: any }) => this.draw(gl, transformer);
     this.ov.onRemove = () => {};
     this.ov.setMap(o.map);
@@ -135,7 +141,8 @@ export class GlassLayer {
     if (this.off) return;
     const f = this.lastFrame;
     if (!f) { this.arm(KICK_MS); return; }
-    const delay = paceDelay(f, Date.now(), {
+    const at = minAt(f.nextChangeAt, this.lastStrikes?.nextChangeAt ?? null);
+    const delay = paceDelay({ ...f, nextChangeAt: at }, Date.now(), {
       haze: this.o.knobs.hazeIntensity > 0,
       radarFading: this.fade.fading(performance.now()),
       maxFps: this.o.knobs.maxFps, txFps: this.o.knobs.txFps,
@@ -187,7 +194,8 @@ export class GlassLayer {
     this.radarProg = link(gl, RADAR_VS, RADAR_FS, ["uMvp", "uPrev", "uNext", "uTexSize", "uMix", "uAlpha", "uMinDbz", "uOpacity"]);
     this.fxProg = link(gl, FX_VS, FX_FS, ["uRes", "uTime", "uHaze", "uFrontA", "uFrontB", "uFrontC", "uNFronts", "uSmoke", "uHasSmoke", "uLiveStep", "uSparkDensity", "uWind"]);
     this.smokeProg = link(gl, FX_VS, SMOKE_FS, ["uScale", "uPuffA", "uPuffB", "uPuffC", "uNPuffs", "uStep", "uSmokeBody", "uSparkDensity", "uHueDominance"]);
-    if (!this.radarProg || !this.fxProg || !this.smokeProg) { this.giveUp("off:shader"); return; }
+    this.strikeProg = link(gl, FX_VS, STRIKE_FS, ["uStrike", "uNStrikes"]);
+    if (!this.radarProg || !this.fxProg || !this.smokeProg || !this.strikeProg) { this.giveUp("off:shader"); return; }
     const saved = saveGl(gl);
     this.fxVao = gl.createVertexArray();
     gl.bindVertexArray(this.fxVao);
@@ -282,7 +290,7 @@ export class GlassLayer {
   }
 
   private draw(gl: Gl, transformer: any): void {
-    if (!this.gl || this.gl !== gl || !this.radarProg || !this.fxProg || !this.smokeProg) return;
+    if (!this.gl || this.gl !== gl || !this.radarProg || !this.fxProg || !this.smokeProg || !this.strikeProg) return;
     this.redraws++;
     const now = performance.now();
     const saved = saveGl(gl);
@@ -318,6 +326,30 @@ export class GlassLayer {
       gl.uniform1f(u.uOpacity!, k.radarOpacity);
       gl.bindVertexArray(this.meshVao);
       gl.drawElements(gl.TRIANGLES, this.meshCount, gl.UNSIGNED_SHORT, 0);
+    }
+
+    // (1b) lightning blooms (spec 2026-10-13): additive, under smoke and fronts.
+    const sf = this.o.getStrikes?.(Date.now()) ?? null;
+    this.lastStrikes = sf;
+    if (sf && sf.strikes.length > 0) {
+      let ns = 0;
+      for (const s of sf.strikes) {
+        if (ns >= MAX_STRIKES) break;
+        const m = transformer.fromLatLngAltitude({ lat: s.lat, lng: s.lng, altitude: 0 });
+        const c = clipToPx(m, 0, 0, 0, W, H), e = clipToPx(m, s.radiusM, 0, 0, W, H);
+        if (!c || !e) continue;
+        this.strikeBuf.set([c[0], c[1], Math.hypot(e[0] - c[0], e[1] - c[1]), s.intensity], ns * 4);
+        ns++;
+      }
+      if (ns > 0) {
+        const u = this.strikeProg.u;
+        gl.useProgram(this.strikeProg.p);
+        gl.blendFunc(gl.ONE, gl.ONE);
+        gl.uniform4fv(u.uStrike!, this.strikeBuf);
+        gl.uniform1i(u.uNStrikes!, ns);
+        gl.bindVertexArray(this.fxVao);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
     }
 
     // (2) haze + smoke + fronts

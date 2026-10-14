@@ -11,6 +11,7 @@ import { radarPaletteGlsl } from "./radarPalette.js";
 //  FX    — full-viewport additive pass in drawing-buffer pixels: ambient haze,
 //          afterglow smoke (puffs + sparks), live transmission fronts. Array sizes = MAX_PUFFS /
 //          MAX_FRONTS in glassMath.ts.
+//  STRIKE — additive lightning blooms (spec 2026-10-13), drawn after radar.
 
 export const RADAR_VS = `#version 300 es
 in vec2 aPos;
@@ -211,4 +212,24 @@ void main() {
     if (g < peak * peak * peak * uSparkDensity * 0.12) col += hue * min(1.0, 0.5 + peak);
   }
   O = vec4(col, 1.0);
+}`;
+
+export const STRIKE_FS = `#version 300 es
+precision highp float;
+uniform vec4 uStrike[64];   // centre px (xy), radius px, intensity (MAX_STRIKES in lightningState.ts)
+uniform int uNStrikes;
+out vec4 O;
+void main() {
+  vec2 p = gl_FragCoord.xy;
+  vec3 c = vec3(0.0);
+  for (int i = 0; i < 64; i++) {
+    if (i >= uNStrikes) break;
+    vec4 s = uStrike[i];
+    float d = length(p - s.xy) / max(s.z, 1.0);
+    if (d > 1.3) continue;
+    float core = exp(-d * d * 9.0);
+    float halo = exp(-d * d * 2.5) * (1.0 - smoothstep(0.9, 1.3, d));
+    c += s.w * (core * vec3(0.92, 0.94, 1.0) * 0.75 + halo * vec3(0.72, 0.78, 1.0) * 0.38);
+  }
+  O = vec4(c, 0.0);
 }`;
