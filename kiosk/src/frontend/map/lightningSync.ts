@@ -38,8 +38,11 @@ export class LightningSync {
   }
 }
 
+// Abort a hung request so it can't pin inFlight and starve the 60-s backstop.
+const FETCH_TIMEOUT_MS = 15_000;
+
 export async function httpFetchSince(since: number): Promise<Flash[] | null> {
-  const r = await fetch(`/api/lightning?since=${Math.floor(since)}`);
+  const r = await fetch(`/api/lightning?since=${Math.floor(since)}`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   if (!r.ok) return null;
   const j = await r.json() as { flashes?: unknown };
   return Array.isArray(j.flashes) ? j.flashes as Flash[] : null;

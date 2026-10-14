@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { saveGl, restoreGl, pinUnpack, GlassLayer } from "../src/frontend/map/glassLayer.js";
+import { STRIKE_FS } from "../src/frontend/map/glassShaders.js";
 import { EMPTY_FRAME } from "../src/frontend/map/glassMath.js";
 
 // A recording fake of just the WebGL2 state the glass layer touches. Enum
@@ -146,5 +147,49 @@ describe("GlassLayer.redrawAt (review I2)", () => {
     layer.redrawAt(10_200 + 5_000);               // later than the armed kick: ignored
     vi.advanceTimersByTime(1_000);
     expect(requestRedraw).toHaveBeenCalledTimes(1); // the kick, not pushed back
+  });
+});
+
+describe("GlassLayer optional strike shader", () => {
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  function setup(withStrikes: boolean) {
+    vi.useFakeTimers();
+    let ov: any;
+    class Gl2 {}
+    vi.stubGlobal("WebGL2RenderingContext", Gl2);
+    vi.stubGlobal("google", { maps: { WebGLOverlayView: class { constructor() { ov = this; } requestRedraw = vi.fn(); setMap = vi.fn(); } } });
+    const { gl } = fakeGl();
+    const g = gl as any;
+    Object.setPrototypeOf(g, Gl2.prototype);
+    const src = new Map<unknown, string>(), att = new Map<unknown, unknown[]>();
+    Object.assign(g, {
+      VERTEX_SHADER: 1, FRAGMENT_SHADER: 2, COMPILE_STATUS: 3, LINK_STATUS: 4, STATIC_DRAW: 5, FLOAT: 6, TEXTURE_2D: 3,
+      TEXTURE_MIN_FILTER: 7, TEXTURE_MAG_FILTER: 8, TEXTURE_WRAP_S: 9, TEXTURE_WRAP_T: 10, LINEAR: 11, CLAMP_TO_EDGE: 12,
+      createShader: () => ({}), shaderSource: (s: unknown, t: string) => { src.set(s, t); }, compileShader: () => {},
+      getShaderParameter: () => true, getShaderInfoLog: () => "",
+      createProgram: () => ({}), attachShader: (p: unknown, s: unknown) => { att.set(p, [...(att.get(p) ?? []), s]); },
+      linkProgram: () => {}, getProgramInfoLog: () => "fail",
+      getProgramParameter: (p: unknown) => !(att.get(p) ?? []).some((s) => src.get(s) === STRIKE_FS),
+      getUniformLocation: () => ({}), createVertexArray: () => ({}), createBuffer: () => ({}), createTexture: () => ({}),
+      bufferData: () => {}, enableVertexAttribArray: () => {}, vertexAttribPointer: () => {}, texParameteri: () => {},
+    });
+    const knobs = { maxFps: 30, txFps: 60, hazeIntensity: 0.35, radarOpacity: 0.6, radarMinDbz: 15, radarFadeMs: 20_000, txGrowMs: 900, holdFps: 4, signalSteps: 8, smokeLifeMs: 600_000, smokeStepMs: 6000, smokePxPerMph: 60, smokeBody: 0.55, sparkDensity: 1, puffMergeMs: 60_000, smokeScale: 0.6 };
+    const layer = new GlassLayer({ map: {}, home: { lat: 39, lng: -94 }, knobs, getFrame: () => EMPTY_FRAME, ...(withStrikes ? { getStrikes: () => ({ strikes: [], nextChangeAt: null }) } : {}) });
+    ov.onContextRestored({ gl });
+    return layer;
+  }
+
+  it("a strike shader that won't link leaves the layer on, minus lightning", () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const layer = setup(true);
+    expect(layer.status).toBe("on:no-strikes");
+    expect(layer.off).toBe(false);
+    expect(err).toHaveBeenCalledWith("[glass] strike shader failed; lightning off");
+  });
+
+  it("without getStrikes the strike shader is never linked", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(setup(false).status).toBe("on");
   });
 });

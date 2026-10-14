@@ -48,6 +48,7 @@ export class LightningState {
   /** Schedule flashes (deduped); returns when the scene next changes. */
   add(flashes: readonly Flash[], now: number): number | null {
     const step = this.t.stepMs, cur = gridTick(now, step);
+    let dueNow = false;
     for (const f of flashes) {
       const key = `${f.t}|${f.lat}|${f.lon}`;
       if (this.byKey.has(key)) continue;
@@ -56,12 +57,15 @@ export class LightningState {
       if (late >= 2) continue;                  // stale: a reconnect must not dump blooms
       if (late === 1) fireAt = nextTick(now, step);
       this.byKey.set(key, { f, fireAt });
+      if (fireAt <= now) dueNow = true;
     }
     if (this.byKey.size > MAX_PENDING) {
       const oldest = [...this.byKey].sort((a, b) => a[1].fireAt - b[1].fireAt);
       for (const [k] of oldest.slice(0, this.byKey.size - MAX_PENDING)) this.byKey.delete(k);
     }
-    return this.frame(now).nextChangeAt;
+    const next = this.frame(now).nextChangeAt;
+    // A flash already showing this tick needs a draw now, not a tick later (half level).
+    return dueNow ? now : next;
   }
 
   clear(): void { this.byKey.clear(); }

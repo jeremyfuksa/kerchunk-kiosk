@@ -1,5 +1,7 @@
 // Weather Glass: one WebGLOverlayView drawing inside Google's own GL context
 // (spec 2026-10-01 §1). Per frame: (1) the real-radar mesh, premultiplied;
+// (1b) an optional additive lightning-bloom pass (only when getStrikes is set;
+// if its shader won't link the layer carries on as "on:no-strikes");
 // (2) an additive full-viewport pass with haze, afterglows and live fronts.
 // Pins, aircraft and the edge glow stay Google/DOM objects above it.
 //
@@ -194,8 +196,11 @@ export class GlassLayer {
     this.radarProg = link(gl, RADAR_VS, RADAR_FS, ["uMvp", "uPrev", "uNext", "uTexSize", "uMix", "uAlpha", "uMinDbz", "uOpacity"]);
     this.fxProg = link(gl, FX_VS, FX_FS, ["uRes", "uTime", "uHaze", "uFrontA", "uFrontB", "uFrontC", "uNFronts", "uSmoke", "uHasSmoke", "uLiveStep", "uSparkDensity", "uWind"]);
     this.smokeProg = link(gl, FX_VS, SMOKE_FS, ["uScale", "uPuffA", "uPuffB", "uPuffC", "uNPuffs", "uStep", "uSmokeBody", "uSparkDensity", "uHueDominance"]);
-    this.strikeProg = link(gl, FX_VS, STRIKE_FS, ["uStrike", "uNStrikes"]);
-    if (!this.radarProg || !this.fxProg || !this.smokeProg || !this.strikeProg) { this.giveUp("off:shader"); return; }
+    if (!this.radarProg || !this.fxProg || !this.smokeProg) { this.giveUp("off:shader"); return; }
+    // Lightning is optional: a driver rejecting its shader must not take down radar/smoke/fronts.
+    this.strikeProg = this.o.getStrikes ? link(gl, FX_VS, STRIKE_FS, ["uStrike", "uNStrikes"]) : null;
+    const noStrikes = !!this.o.getStrikes && !this.strikeProg;
+    if (noStrikes) console.error("[glass] strike shader failed; lightning off");
     const saved = saveGl(gl);
     this.fxVao = gl.createVertexArray();
     gl.bindVertexArray(this.fxVao);
@@ -216,7 +221,7 @@ export class GlassLayer {
     }
     restoreGl(gl, saved);
     this.gl = gl;
-    this.status = "on";
+    this.status = noStrikes ? "on:no-strikes" : "on";
     if (this.last && !this.pending) this.pending = this.last;
   }
 
@@ -290,7 +295,7 @@ export class GlassLayer {
   }
 
   private draw(gl: Gl, transformer: any): void {
-    if (!this.gl || this.gl !== gl || !this.radarProg || !this.fxProg || !this.smokeProg || !this.strikeProg) return;
+    if (!this.gl || this.gl !== gl || !this.radarProg || !this.fxProg || !this.smokeProg) return;
     this.redraws++;
     const now = performance.now();
     const saved = saveGl(gl);
@@ -329,9 +334,9 @@ export class GlassLayer {
     }
 
     // (1b) lightning blooms (spec 2026-10-13): additive, under smoke and fronts.
-    const sf = this.o.getStrikes?.(Date.now()) ?? null;
+    const sf = this.strikeProg ? this.o.getStrikes?.(Date.now()) ?? null : null;
     this.lastStrikes = sf;
-    if (sf && sf.strikes.length > 0) {
+    if (this.strikeProg && sf && sf.strikes.length > 0) {
       let ns = 0;
       for (const s of sf.strikes) {
         if (ns >= MAX_STRIKES) break;

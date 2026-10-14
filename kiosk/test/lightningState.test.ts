@@ -70,7 +70,7 @@ describe("LightningState", () => {
   it("a flash due on the current tick shows immediately", () => {
     const s = new LightningState(K);
     const now = BASE + 90_000;
-    s.add([fl(now - 75_000)], now + 1_000);
+    expect(s.add([fl(now - 75_000)], now + 1_000)).toBe(now + 1_000);
     expect(s.frame(now + 1_000).strikes).toHaveLength(1);
   });
 
