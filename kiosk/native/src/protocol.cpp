@@ -59,6 +59,7 @@ std::optional<Command> parse_command(const std::string& line, std::string& err) 
           ch.background = get_or<bool>(c, "background", false);
           ch.open_db = opt_num(c, "openDb");
           ch.hang_ms = opt_num(c, "hangMs");
+          ch.carrier_hold = get_or<bool>(c, "carrierHold", false);
           ch.ctcss_hz = opt_num(c, "ctcssHz");
           if (auto it = c.find("dcs"); it != c.end() && !it->is_null()) {
             const std::string code = it->get<std::string>();

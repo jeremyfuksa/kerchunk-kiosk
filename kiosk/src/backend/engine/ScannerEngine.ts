@@ -9,6 +9,8 @@ import type { AutoDwellConfig, PriorityRevisitConfig } from "./scanSchedule.js";
 export type ScanChannel = Channel & {
   openAboveFloorDb?: number;
   hangMs?: number;
+  /** Once open, only the carrier mutes or closes this lane (weak AM, CB). */
+  carrierHold?: boolean;
   dwellWeight?: number;
   /** Continuous-carrier decoder feed (NWR/SAME): demodulated on the SAME
    *  lane, never opens/holds/speaks. */

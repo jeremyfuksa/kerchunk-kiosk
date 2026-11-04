@@ -28,6 +28,7 @@ struct LaneState {
   bool priority = false, allow_audio = true, audible_cfg = true, background = false;
   Demod demod = Demod::Fm;
   std::optional<double> open_db, hang_ms;
+  bool carrier_hold = false;        // weak AM never quiets steadily: once open, ignore quieting
   // Sub-audible squelch (never set on AM / background lanes; at most one of the two): CTCSS tone,
   // or DCS code (stored canonical, so an inverted code matches its on-air identical normal code).
   std::optional<double> ctcss_hz;

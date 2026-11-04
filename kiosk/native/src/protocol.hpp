@@ -23,6 +23,7 @@ struct ChannelCmd {
   std::optional<DcsCode> dcs;               // DCS squelch ("dcs":"023N"): open only on this code; never with ctcss_hz
   std::optional<double> open_db, hang_ms;   // quietDb is parsed and ignored (decision C: GR scale);
                                             // a legacy levelDb is ignored too (speaker AGC replaced it)
+  bool carrier_hold = false;                // once open, only the carrier mutes or closes it; opening still needs quieting
 };
 struct TuneCmd {
   double center_hz = 0;

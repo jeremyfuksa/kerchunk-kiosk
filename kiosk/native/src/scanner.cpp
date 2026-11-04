@@ -61,6 +61,7 @@ void Scanner::assign(int i, const ChannelCmd& c) {
   L.background = c.background;
   L.open_db = c.open_db;
   L.hang_ms = c.hang_ms;
+  L.carrier_hold = c.carrier_hold;
   if (L.demod == Demod::Fm && !L.background) {   // sub-audible squelch is an FM thing; SAME never gates
     if (c.dcs) L.dcs = dcs_canonical(*c.dcs);
     else L.ctcss_hz = c.ctcss_hz;
@@ -233,7 +234,8 @@ void Scanner::poll(double now, const std::vector<LaneReading>& r) {
     if (ssb) L.quiet = true;   // SSB has no carrier to quiet the discriminator: energy-only squelch
     else if (!r[i].quiet_ready) L.quiet = false;
     else L.quiet = L.quiet ? r[i].quiet_db < quiet_db + QUIET_HYST_DB / 2 : r[i].quiet_db < quiet_db - QUIET_HYST_DB / 2;
-    if (audible_ == i) gate_ = L.carrier && L.quiet && L.tone_ok ? 1.f : 0.f;
+    const bool quiet_enough = L.quiet || (L.open && L.carrier_hold);
+    if (audible_ == i) gate_ = L.carrier && quiet_enough && L.tone_ok ? 1.f : 0.f;
 
     if (!L.open) {
       if (db > *base + open_db && L.quiet && L.tone_ok && now >= L.skip_until) {
@@ -254,7 +256,7 @@ void Scanner::poll(double now, const std::vector<LaneReading>& r) {
       } else {
         L.above = 0;
       }
-    } else if (db < *base + open_db - CLOSE_HYST_DB || !L.quiet) {
+    } else if (db < *base + open_db - CLOSE_HYST_DB || !quiet_enough) {
       // Close on carrier drop OR lost quieting: a carrier with no quieting (an AM signal on an FM
       // lane, data, a stuck carrier) is not a transmission to hold for -- it parked the scanner
       // until the max-hold cap (txstats, 2026-09-26). A fade shorter than the hang doesn't close.
