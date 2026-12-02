@@ -52,7 +52,7 @@ export interface ServerDeps {
   history?: Pick<HistoryStore, "record" | "release" | "query" | "heardFreqs" | "sites" | "stats" | "deleteAlert" | "clearAlerts">
     & Partial<Pick<HistoryStore, "setRf">>;
   /** AirPlay receiver (airplay.ts). Absent = no AirPlay routes do anything. */
-  airplay?: Pick<AirplayReceiver, "apply" | "setBlocked" | "onPlay" | "onStop" | "status">;
+  airplay?: Pick<AirplayReceiver, "apply" | "setBlocked" | "onPlay" | "onStop" | "status" | "volumeBoostDb">;
   /** Dedicated weather radio engine (Idea 10): its SAME events feed the
    *  same tee as the main engine's. */
   weatherEngine?: ScannerEngine;
@@ -926,7 +926,8 @@ export function createServer(deps: ServerDeps): { server: Server; getConfig: () 
   // actually drives the configured sink (e.g. headphone jack = card 2 / "PCM";
   // HDMI typically has none). Undefined fields fall back to amixer's defaults.
   function mixerOpts(): AmixerOpts {
-    return { card: config.audio.mixerCard, control: config.audio.mixerControl };
+    // While AirPlay plays, the control also carries its gain (config.airplay.gainDb).
+    return { card: config.audio.mixerCard, control: config.audio.mixerControl, boostDb: deps.airplay?.volumeBoostDb() ?? 0 };
   }
 
   // Mutating API requests run one at a time. Handlers await engine restarts

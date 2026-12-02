@@ -24,6 +24,7 @@ function makeApp() {
     onPlay: async () => { calls.push("play"); return true; },
     onStop: async () => { calls.push("stop"); },
     status: () => ({ enabled: true, name: "Kerchunk", running: true, playing: false, blocked: false }),
+    volumeBoostDb: () => 0,
   };
   const engine = new FakeEngine();
   const { server } = createServer({
@@ -64,7 +65,7 @@ describe("AirPlay routes and the weather rule", () => {
   it("a config save re-applies the receiver", async () => {
     const { server, calls } = makeApp();
     const cfg = (await request(server).get("/api/config")).body;
-    await request(server).put("/api/config").send({ ...cfg, airplay: { enabled: true, name: "Kerchunk", niceness: 19, volumeRangeDb: 30 } });
+    await request(server).put("/api/config").send({ ...cfg, airplay: { enabled: true, name: "Kerchunk", niceness: 19, volumeRangeDb: 30, gainDb: 8 } });
     expect(calls).toContain("apply");
   });
 });

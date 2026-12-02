@@ -339,7 +339,14 @@ const airplay = speakerEngine
   ? new AirplayReceiver({
     port: PORT,
     confDir: dirname(CONFIG_PATH),
-    releaseSpeaker: (released) => speakerEngine.setSpeakerReleased(released),
+    // AirPlay's gain (config.airplay.gainDb) rides on the card's volume control only while the
+    // phone has the card: raised after the scanner lets go, dropped before it takes the card back.
+    releaseSpeaker: async (released) => {
+      const a = getConfig().audio;
+      const level = () => setVolume(a.volume, { card: a.mixerCard, control: a.mixerControl, boostDb: airplay?.volumeBoostDb() ?? 0 });
+      if (released) { await speakerEngine.setSpeakerReleased(true); await level(); }
+      else { await level(); await speakerEngine.setSpeakerReleased(false); }
+    },
   })
   : undefined;
 
@@ -436,7 +443,7 @@ server.listen(PORT, () => {
   watchOutput({ card: config.audio.mixerCard, control: config.audio.mixerControl }, (control) => {
     const a = getConfig().audio;
     console.error(`[audio] output moved to ${control}: re-applying volume ${a.volume}${a.muted ? " (muted)" : ""}`);
-    void setVolume(a.volume, { card: a.mixerCard, control })
+    void setVolume(a.volume, { card: a.mixerCard, control, boostDb: airplay?.volumeBoostDb() ?? 0 })
       .then(() => setMuted(a.muted, { card: a.mixerCard, control }));
   });
 });

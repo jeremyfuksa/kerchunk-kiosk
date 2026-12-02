@@ -19,6 +19,8 @@ export interface AirplayConfig {
   niceness: number;
   /** dB from the phone's slider at max to its minimum (shairport-sync volume_range_db). */
   volumeRangeDb: number;
+  /** dB the card's volume control is raised by while AirPlay plays. */
+  gainDb: number;
 }
 
 export interface AirplayStatus {
@@ -45,7 +47,7 @@ export interface AirplayOptions {
   log?: (msg: string) => void;
 }
 
-const DEFAULT_CONFIG: AirplayConfig = { enabled: false, name: "Kerchunk", niceness: 19, volumeRangeDb: 30 };
+const DEFAULT_CONFIG: AirplayConfig = { enabled: false, name: "Kerchunk", niceness: 19, volumeRangeDb: 30, gainDb: 8 };
 
 // Restart backoff after shairport-sync dies on its own.
 const RESTART_MIN_MS = 5_000;
@@ -94,6 +96,12 @@ export class AirplayReceiver {
 
   status(): AirplayStatus {
     return { enabled: this.cfg.enabled, name: this.cfg.name, running: this.child !== null, playing: this.playing, blocked: this.blocked };
+  }
+
+  /** The gain the card's volume control carries right now: gainDb while AirPlay plays, else 0.
+   *  Already settled when releaseSpeaker runs, so it can set the volume from this. */
+  volumeBoostDb(): number {
+    return this.playing ? this.cfg.gainDb : 0;
   }
 
   /** Apply config (boot and every config save). Restarts the receiver only when its settings changed. */

@@ -619,6 +619,10 @@ export const configSchema = z.object({
     // default is the software attenuator's whole ~96 dB, which leaves anything short of a
     // full slider far quieter than the scanner. 30 is the narrowest it accepts.
     volumeRangeDb: z.number().int().min(30).max(150).default(30),
+    // dB the card's volume control is raised by while AirPlay plays (digital audio can't go past
+    // full scale, so the gain is analogue). Music from a phone measured ~8 dB under the scanner's
+    // AGC level (-18 dBFS) on 2026-12-02. Never lifts the control past 0 dB.
+    gainDb: z.number().min(0).max(30).default(8),
   }).optional(),
   // HF mode (spec 2026-11-02-hf-mode). Needs spyserver. Every absent knob takes its default
   // from hf/sweep.ts. Applies live, except bands, which apply on entering HF mode.

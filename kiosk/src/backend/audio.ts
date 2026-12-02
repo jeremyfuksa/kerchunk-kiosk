@@ -15,7 +15,11 @@ const defaultRun: Runner = (cmd, args) =>
 
 // `card` may be a numeric index or an ALSA card NAME ("PCH") — amixer accepts
 // both, and names are stable across boots while indices can swap probe order.
-export interface AmixerOpts { run?: Runner; control?: string; card?: number | string; }
+export interface AmixerOpts {
+  run?: Runner; control?: string; card?: number | string;
+  /** dB added on top of the fader (AirPlay's gain while it plays), capped at 0 dB. */
+  boostDb?: number;
+}
 
 // The slider is a LOG FADER: UI 1-100 maps linearly onto VOLUME_MIN_DB..0 dB
 // (UI 0 = raw 0 = silence). Loudness perception is linear in dB, so this puts
@@ -27,9 +31,9 @@ export interface AmixerOpts { run?: Runner; control?: string; card?: number | st
 // effectively inaudible in a car/room, so that's the fader's bottom.
 const VOLUME_MIN_DB = -45;
 
-function uiToDb(ui: number): string {
+function uiToDb(ui: number, boostDb = 0): string {
   const clamped = Math.max(0, Math.min(100, Math.round(ui)));
-  const db = VOLUME_MIN_DB + (clamped * -VOLUME_MIN_DB) / 100;
+  const db = Math.min(0, VOLUME_MIN_DB + (clamped * -VOLUME_MIN_DB) / 100 + boostDb);
   return `${db.toFixed(2)}dB`;
 }
 
@@ -119,7 +123,7 @@ export async function setVolume(percent: number, opts: AmixerOpts = {}): Promise
   //
   // UI 0 is true silence (raw 0%); everything else is the dB fader (uiToDb).
   // "--" stops amixer parsing the negative dB value as an option flag.
-  const value = clamped === 0 ? "0%" : uiToDb(clamped);
+  const value = clamped === 0 ? "0%" : uiToDb(clamped, opts.boostDb);
   try {
     const result = await run("amixer", ["-c", String(card), "--", "sset", control, value]);
     if (result.code !== 0) return; // no mixer control available; swallow

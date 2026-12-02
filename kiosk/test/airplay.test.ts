@@ -25,16 +25,17 @@ function make() {
   const children: FakeChild[] = [];
   const spawns: string[][] = [];
   const speaker: boolean[] = [];
-  const rx = new AirplayReceiver({
+  const boost: number[] = [];   // volumeBoostDb() as releaseSpeaker sees it
+  const rx: AirplayReceiver = new AirplayReceiver({
     port: 8080,
     confDir: dir,
-    releaseSpeaker: async (r) => { speaker.push(r); },
+    releaseSpeaker: async (r) => { speaker.push(r); boost.push(rx.volumeBoostDb()); },
     spawn: (cmd, args) => { spawns.push([cmd, ...args]); const c = new FakeChild(); children.push(c); return c as unknown as ChildProcess; },
     log: () => {},
   });
-  return { rx, children, spawns, speaker };
+  return { rx, children, spawns, speaker, boost };
 }
-const ON = { enabled: true, name: "Kerchunk", niceness: 19, volumeRangeDb: 30 };
+const ON = { enabled: true, name: "Kerchunk", niceness: 19, volumeRangeDb: 30, gainDb: 8 };
 const SINK = "plughw:CARD=PCH,DEV=0";
 
 describe("AirplayReceiver", () => {
@@ -91,6 +92,18 @@ describe("AirplayReceiver", () => {
     expect(spawns).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(spawns).toHaveLength(2);
+  });
+
+  it("carries gainDb only while the phone plays, and drops it when weather takes the card", async () => {
+    const { rx, boost } = make();
+    await rx.apply(ON, SINK);
+    expect(rx.volumeBoostDb()).toBe(0);
+    await rx.onPlay();
+    await rx.onStop();
+    await rx.onPlay();
+    await rx.setBlocked(true);
+    expect(boost).toEqual([8, 0, 8, 0]);
+    expect(rx.volumeBoostDb()).toBe(0);
   });
 
   it("narrows the phone's volume range to the configured dB", () => {

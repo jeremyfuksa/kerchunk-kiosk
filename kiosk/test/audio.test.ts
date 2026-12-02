@@ -14,6 +14,19 @@ describe("audio", () => {
     expect(run).toHaveBeenCalledWith("amixer", ["-c", "0", "--", "sset", "Master", "-13.50dB"]);
   });
 
+  it("setVolume adds boostDb (AirPlay's gain) on top of the fader, never past 0 dB", async () => {
+    const run = vi.fn().mockResolvedValue({ stdout: "", stderr: "", code: 0 });
+    await setVolume(48, { run, control: "Master", card: 0, boostDb: 8 });   // -23.40 + 8
+    await setVolume(95, { run, control: "Master", card: 0, boostDb: 8 });   // -2.25 + 8 -> 0
+    await setVolume(0, { run, control: "Master", card: 0, boostDb: 8 });    // silence stays silence
+    const master = run.mock.calls.map(([, a]) => a as string[]).filter((a) => a.includes("Master"));
+    expect(master).toEqual([
+      ["-c", "0", "--", "sset", "Master", "-15.40dB"],
+      ["-c", "0", "--", "sset", "Master", "0.00dB"],
+      ["-c", "0", "--", "sset", "Master", "0%"],
+    ]);
+  });
+
   it("setVolume endpoints: 0 = silence, 100 = 0 dB, 1 = bottom of range", async () => {
     const run = vi.fn().mockResolvedValue({ stdout: "", stderr: "", code: 0 });
     await setVolume(0, { run, control: "Master", card: 0 });
