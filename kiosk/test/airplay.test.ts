@@ -34,7 +34,7 @@ function make() {
   });
   return { rx, children, spawns, speaker };
 }
-const ON = { enabled: true, name: "Kerchunk", niceness: 19 };
+const ON = { enabled: true, name: "Kerchunk", niceness: 19, volumeRangeDb: 30 };
 const SINK = "plughw:CARD=PCH,DEV=0";
 
 describe("AirplayReceiver", () => {
@@ -91,6 +91,11 @@ describe("AirplayReceiver", () => {
     expect(spawns).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(spawns).toHaveLength(2);
+  });
+
+  it("narrows the phone's volume range to the configured dB", () => {
+    expect(shairportConf(ON, SINK, 9090)).toMatch(/^\s*volume_range_db = 30;$/m);
+    expect(shairportConf({ ...ON, volumeRangeDb: 45 }, SINK, 9090)).toMatch(/^\s*volume_range_db = 45;$/m);
   });
 
   it("the hooks carry no quoting, since shairport-sync runs them without a shell", () => {

@@ -615,6 +615,10 @@ export const configSchema = z.object({
     // The name phones show. Written into shairport-sync's config, so no quotes or backslashes.
     name: z.string().regex(/^[^"\\\n]{1,50}$/).default("Kerchunk"),
     niceness: z.number().int().min(0).max(19).default(19),
+    // dB between the phone's volume slider at the top and at the bottom. shairport-sync's own
+    // default is the software attenuator's whole ~96 dB, which leaves anything short of a
+    // full slider far quieter than the scanner. 30 is the narrowest it accepts.
+    volumeRangeDb: z.number().int().min(30).max(150).default(30),
   }).optional(),
   // HF mode (spec 2026-11-02-hf-mode). Needs spyserver. Every absent knob takes its default
   // from hf/sweep.ts. Applies live, except bands, which apply on entering HF mode.

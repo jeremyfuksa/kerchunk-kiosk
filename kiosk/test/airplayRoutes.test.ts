@@ -64,7 +64,7 @@ describe("AirPlay routes and the weather rule", () => {
   it("a config save re-applies the receiver", async () => {
     const { server, calls } = makeApp();
     const cfg = (await request(server).get("/api/config")).body;
-    await request(server).put("/api/config").send({ ...cfg, airplay: { enabled: true, name: "Kerchunk", niceness: 19 } });
+    await request(server).put("/api/config").send({ ...cfg, airplay: { enabled: true, name: "Kerchunk", niceness: 19, volumeRangeDb: 30 } });
     expect(calls).toContain("apply");
   });
 });

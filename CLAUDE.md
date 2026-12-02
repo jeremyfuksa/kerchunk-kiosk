@@ -277,7 +277,7 @@ even with green checks.
   Schedules: `hf/schedule.ts` + `scheduleStore.ts` fetch EiBi (HTTP only, its cert is expired), Aoki and HFCC
   daily into `schedules/` beside the config, keeping the last good copy. Runtime only, never in the repo:
   Aoki and HFCC state no redistribution terms. Station names are always "likely".
-- **AirPlay** (`airplay.ts`, `config.airplay` `{enabled, name, niceness}`, live via `PUT /api/config`):
+- **AirPlay** (`airplay.ts`, `config.airplay` `{enabled, name, niceness, volumeRangeDb}`, live via `PUT /api/config`):
   shairport-sync (Ubuntu package, classic AirPlay, its system service disabled) runs as a niced child
   of the backend. Its play hooks call `POST /api/airplay/play|stop`, and the scanner helper closes or
   reopens the card with the `speaker` command (`--speaker-released` at spawn), never a restart.

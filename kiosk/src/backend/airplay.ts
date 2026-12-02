@@ -17,6 +17,8 @@ export interface AirplayConfig {
   enabled: boolean;
   name: string;
   niceness: number;
+  /** dB from the phone's slider at max to its minimum (shairport-sync volume_range_db). */
+  volumeRangeDb: number;
 }
 
 export interface AirplayStatus {
@@ -43,6 +45,8 @@ export interface AirplayOptions {
   log?: (msg: string) => void;
 }
 
+const DEFAULT_CONFIG: AirplayConfig = { enabled: false, name: "Kerchunk", niceness: 19, volumeRangeDb: 30 };
+
 // Restart backoff after shairport-sync dies on its own.
 const RESTART_MIN_MS = 5_000;
 const RESTART_MAX_MS = 60_000;
@@ -56,6 +60,7 @@ export function shairportConf(cfg: AirplayConfig, sink: string, port: number, cu
 general = {
   name = "${cfg.name}";
   output_backend = "alsa";
+  volume_range_db = ${cfg.volumeRangeDb};
 };
 sessioncontrol = {
   run_this_before_play_begins = "${hook("play")}";
@@ -71,7 +76,7 @@ alsa = {
 }
 
 export class AirplayReceiver {
-  private cfg: AirplayConfig = { enabled: false, name: "Kerchunk", niceness: 19 };
+  private cfg: AirplayConfig = DEFAULT_CONFIG;
   private sink = "";
   private child: ChildProcess | null = null;
   private exited: Promise<void> = Promise.resolve();
@@ -93,7 +98,7 @@ export class AirplayReceiver {
 
   /** Apply config (boot and every config save). Restarts the receiver only when its settings changed. */
   async apply(cfg: AirplayConfig | undefined, sink: string): Promise<void> {
-    const next = cfg ?? { enabled: false, name: "Kerchunk", niceness: 19 };
+    const next = { ...DEFAULT_CONFIG, ...cfg };
     const changed = JSON.stringify(next) !== JSON.stringify(this.cfg) || sink !== this.sink;
     this.cfg = next;
     this.sink = sink;
