@@ -1,11 +1,11 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { EventEmitter } from "node:events";
-import { PassThrough } from "node:stream";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ChildProcess } from "node:child_process";
 import { AirplayReceiver, shairportConf } from "../src/backend/airplay.js";
+import { PassThrough } from "node:stream";
 
 class FakeChild extends EventEmitter {
   stderr = new PassThrough();
@@ -25,15 +25,19 @@ function make() {
   const children: FakeChild[] = [];
   const spawns: string[][] = [];
   const speaker: boolean[] = [];
-  const boost: number[] = [];   // volumeBoostDb() as releaseSpeaker sees it
+  const boost: number[] = [];
+  const meta = new PassThrough();
+  let changes = 0;   // volumeBoostDb() as releaseSpeaker sees it
   const rx: AirplayReceiver = new AirplayReceiver({
     port: 8080,
     confDir: dir,
     releaseSpeaker: async (r) => { speaker.push(r); boost.push(rx.volumeBoostDb()); },
     spawn: (cmd, args) => { spawns.push([cmd, ...args]); const c = new FakeChild(); children.push(c); return c as unknown as ChildProcess; },
     log: () => {},
+    openMetadata: () => meta,
+    onChange: () => { changes++; },
   });
-  return { rx, children, spawns, speaker, boost };
+  return { rx, children, spawns, speaker, boost, meta, changes: () => changes };
 }
 const ON = { enabled: true, name: "Kerchunk", niceness: 19, volumeRangeDb: 30, gainDb: 8 };
 const SINK = "plughw:CARD=PCH,DEV=0";
@@ -104,6 +108,24 @@ describe("AirplayReceiver", () => {
     await rx.setBlocked(true);
     expect(boost).toEqual([8, 0, 8, 0]);
     expect(rx.volumeBoostDb()).toBe(0);
+  });
+
+  it("shows the phone's track while it plays, and tells the wall when it changes", async () => {
+    const { rx, meta, changes } = make();
+    await rx.apply(ON, SINK);
+    expect(readFileSync(join(dir, "shairport-sync.conf"), "utf8")).toContain(`pipe_name = "${join(dir, "shairport-metadata.pipe")}"`);
+    await rx.onPlay();
+    expect(changes()).toBe(1);
+    const h = (t: string) => Buffer.from(t).toString("hex");
+    const item = (c: string, d?: string) => `<item><type>${h(c.slice(0, 4))}</type><code>${h(c.slice(5))}</code><length>${d?.length ?? 0}</length>`
+      + (d ? `\n<data encoding="base64">\n${Buffer.from(d).toString("base64")}</data></item>` : "</item>");
+    meta.write(item("ssnc/mdst") + item("core/minm", "Static Bloom") + item("core/asar", "Harbor Lights") + item("ssnc/mden"));
+    await new Promise((r) => setImmediate(r));
+    expect(changes()).toBe(2);
+    expect(rx.status().track).toMatchObject({ title: "Static Bloom", artist: "Harbor Lights", art: null });
+    await rx.onStop();
+    expect(rx.status().track).toBeNull();
+    expect(changes()).toBe(3);
   });
 
   it("narrows the phone's volume range to the configured dB", () => {

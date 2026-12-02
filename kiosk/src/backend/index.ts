@@ -339,6 +339,7 @@ const airplay = speakerEngine
   ? new AirplayReceiver({
     port: PORT,
     confDir: dirname(CONFIG_PATH),
+    onChange: () => wsHub.broadcast({ type: "airplay", ts: Date.now() }),
     // AirPlay's gain (config.airplay.gainDb) rides on the card's volume control only while the
     // phone has the card: raised after the scanner lets go, dropped before it takes the card back.
     releaseSpeaker: async (released) => {

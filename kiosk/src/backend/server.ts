@@ -52,7 +52,7 @@ export interface ServerDeps {
   history?: Pick<HistoryStore, "record" | "release" | "query" | "heardFreqs" | "sites" | "stats" | "deleteAlert" | "clearAlerts">
     & Partial<Pick<HistoryStore, "setRf">>;
   /** AirPlay receiver (airplay.ts). Absent = no AirPlay routes do anything. */
-  airplay?: Pick<AirplayReceiver, "apply" | "setBlocked" | "onPlay" | "onStop" | "status" | "volumeBoostDb">;
+  airplay?: Pick<AirplayReceiver, "apply" | "setBlocked" | "onPlay" | "onStop" | "status" | "volumeBoostDb" | "art">;
   /** Dedicated weather radio engine (Idea 10): its SAME events feed the
    *  same tee as the main engine's. */
   weatherEngine?: ScannerEngine;
@@ -1230,6 +1230,14 @@ export function createServer(deps: ServerDeps): { server: Server; getConfig: () 
       // change must re-tune) rather than waiting for an unrelated edit/reboot.
       await persistAndReload();
       return json(res, 200, { weatherChannel });
+    }
+    // The phone's cover art for the wall's Sleeve. ?n= (status().track.art) only busts caches.
+    if (method === "GET" && path === "/api/airplay/art") {
+      const art = deps.airplay?.art();
+      if (!art) return json(res, 404, { error: "no cover art" });
+      res.writeHead(200, { "content-type": art.type, "content-length": art.bytes.length, "cache-control": "no-cache" });
+      res.end(art.bytes);
+      return;
     }
     if (method === "GET" && path === "/api/airplay") {
       if (!deps.airplay) return json(res, 404, { error: "AirPlay not available" });

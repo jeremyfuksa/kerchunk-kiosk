@@ -8,10 +8,13 @@
 // Weather wins: setBlocked(true) (weather mode, a SAME break-in included) stops shairport-sync,
 // which closes the card, and hands the card back to the scanner so NWR is heard. Unblocking
 // starts the receiver again.
-import { spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { execFileSync, spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from "node:child_process";
+import { constants as fsc, existsSync, openSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { Socket } from "node:net";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import type { Readable } from "node:stream";
+import { MetaParser, TrackState, type AirplayTrack } from "./airplayMeta.js";
 
 export interface AirplayConfig {
   enabled: boolean;
@@ -30,6 +33,8 @@ export interface AirplayStatus {
   playing: boolean;
   /** Weather mode has the speaker: the receiver is stopped until it ends. */
   blocked: boolean;
+  /** What the phone is playing, while it plays (null = nothing, or the phone sent no metadata). */
+  track: AirplayTrack | null;
 }
 
 type Spawn = (cmd: string, args: readonly string[], opts: SpawnOptions) => ChildProcess;
@@ -41,6 +46,10 @@ export interface AirplayOptions {
   confDir: string;
   /** Hand the card to AirPlay (true) or back to the scanner (false). */
   releaseSpeaker: (released: boolean) => Promise<void>;
+  /** AirPlay started, stopped or changed track: the wall should look again. */
+  onChange?: () => void;
+  /** Opens shairport-sync's metadata pipe for reading (tests pass a stream). null = no metadata. */
+  openMetadata?: (path: string) => Readable | null;
   spawn?: Spawn;
   binary?: string;
   curl?: string;
@@ -55,8 +64,21 @@ const RESTART_MAX_MS = 60_000;
 // How long a stop waits for shairport-sync to exit (and close the card) before SIGKILL.
 const KILL_GRACE_MS = 3_000;
 
+/** Makes the metadata FIFO if needed and opens it read-write, so it never sees EOF between
+ *  sessions, and non-blocking, so reading it never ties up a libuv thread. */
+export function openFifo(path: string): Readable | null {
+  try {
+    if (existsSync(path) && !statSync(path).isFIFO()) unlinkSync(path);
+    if (!existsSync(path)) execFileSync("mkfifo", ["-m", "600", path]);
+    const fd = openSync(path, fsc.O_RDWR | fsc.O_NONBLOCK);
+    return new Socket({ fd, readable: true, writable: false });
+  } catch {
+    return null;
+  }
+}
+
 /** shairport-sync's config. Hooks run without a shell, so the commands carry no quoting. */
-export function shairportConf(cfg: AirplayConfig, sink: string, port: number, curl = "/usr/bin/curl"): string {
+export function shairportConf(cfg: AirplayConfig, sink: string, port: number, curl = "/usr/bin/curl", metadataPipe?: string): string {
   const hook = (what: string) => `${curl} -sf -m 5 -X POST http://127.0.0.1:${port}/api/airplay/${what}`;
   return `// Written by kerchunk-kiosk (src/backend/airplay.ts); edits are overwritten.
 general = {
@@ -74,7 +96,13 @@ sessioncontrol = {
 alsa = {
   output_device = "${sink}";
 };
-`;
+${metadataPipe ? `metadata = {
+  enabled = "yes";
+  include_cover_art = "yes";
+  pipe_name = "${metadataPipe}";
+  pipe_timeout = 5000;
+};
+` : ""}`;
 }
 
 export class AirplayReceiver {
@@ -88,6 +116,8 @@ export class AirplayReceiver {
   private restartDelay = RESTART_MIN_MS;
   private readonly spawn: Spawn;
   private readonly log: (msg: string) => void;
+  private readonly meta = new TrackState();
+  private metaStream: Readable | null = null;
 
   constructor(private readonly opts: AirplayOptions) {
     this.spawn = opts.spawn ?? nodeSpawn;
@@ -95,7 +125,15 @@ export class AirplayReceiver {
   }
 
   status(): AirplayStatus {
-    return { enabled: this.cfg.enabled, name: this.cfg.name, running: this.child !== null, playing: this.playing, blocked: this.blocked };
+    return {
+      enabled: this.cfg.enabled, name: this.cfg.name, running: this.child !== null, playing: this.playing, blocked: this.blocked,
+      track: this.playing ? this.meta.track() : null,
+    };
+  }
+
+  /** The current cover art, while the phone plays. */
+  art(): { bytes: Buffer; type: string } | null {
+    return this.playing ? this.meta.art() : null;
   }
 
   /** The gain the card's volume control carries right now: gainDb while AirPlay plays, else 0.
@@ -128,6 +166,7 @@ export class AirplayReceiver {
     if (!this.child || this.blocked) return false;
     this.playing = true;
     await this.opts.releaseSpeaker(true);
+    this.changed();
     return true;
   }
 
@@ -135,12 +174,40 @@ export class AirplayReceiver {
   async onStop(): Promise<void> {
     if (!this.playing) return;
     this.playing = false;
+    this.meta.clear();
     await this.opts.releaseSpeaker(false);
+    this.changed();
+  }
+
+  private changed(): void {
+    try { this.opts.onChange?.(); } catch { /* a listener's problem, not the receiver's */ }
+  }
+
+  private readMetadata(path: string): void {
+    if (this.metaStream) return;
+    const stream = (this.opts.openMetadata ?? openFifo)(path);
+    if (!stream) { this.log(`[airplay] no track info: cannot open ${path}`); return; }
+    this.metaStream = stream;
+    const parser = new MetaParser();
+    stream.setEncoding("latin1");
+    stream.on("data", (chunk: string) => {
+      let changed = false;
+      for (const item of parser.push(chunk)) changed = this.meta.apply(item) || changed;
+      if (changed && this.playing) this.changed();
+    });
+    stream.on("error", (e) => this.log(`[airplay] metadata pipe: ${e.message}`));
+  }
+
+  private closeMetadata(): void {
+    this.metaStream?.destroy();
+    this.metaStream = null;
+    this.meta.clear();
   }
 
   async close(): Promise<void> {
     this.cfg = { ...this.cfg, enabled: false };
     await this.stopChild();
+    this.closeMetadata();
   }
 
   private shouldRun(): boolean {
@@ -150,8 +217,10 @@ export class AirplayReceiver {
   private startChild(): void {
     this.clearRestart();
     const conf = join(this.opts.confDir, "shairport-sync.conf");
+    const pipe = join(this.opts.confDir, "shairport-metadata.pipe");
+    this.readMetadata(pipe);
     try {
-      writeFileSync(conf, shairportConf(this.cfg, this.sink, this.opts.port, this.opts.curl));
+      writeFileSync(conf, shairportConf(this.cfg, this.sink, this.opts.port, this.opts.curl, this.metaStream ? pipe : undefined));
     } catch (e) {
       this.log(`[airplay] cannot write ${conf}: ${(e as Error).message}`);
       return;

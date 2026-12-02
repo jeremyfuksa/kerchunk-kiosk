@@ -330,3 +330,49 @@ html[data-page="dashboard"] .kc-space__light[data-cond="good"] { background: var
 html[data-page="dashboard"] .kc-space__light[data-cond="fair"] { background: var(--kc-k-warning); }
 html[data-page="dashboard"] .kc-space__light[data-cond="poor"] { background: var(--kc-k-poor); }
 html[data-page="dashboard"] .kc-space__storms { color: var(--kc-coral); }
+
+/* ── The Sleeve: AirPlay's stage (sleeveView.ts, picked from mockups 2026-12-02) ──
+   Over every other stage while a phone plays; the map is paused under it. The wash is two
+   still gradients in tones taken from the cover (--sleeve-a/b, set once per picture): no
+   blur, no filter, nothing that moves. The clock stays where it always is. */
+html[data-page="dashboard"] .kc-sleeve { display: none; }
+html[data-page="dashboard"] .dash.sleeveStage .kc-sleeve {
+  display: block; position: absolute; inset: 0; z-index: 2;
+  background:
+    radial-gradient(ellipse at 22% 40%, var(--sleeve-a, var(--kc-raised)) 0%, transparent 62%),
+    radial-gradient(ellipse at 80% 92%, var(--sleeve-b, var(--kc-ground)) 0%, transparent 58%),
+    var(--kc-cb-ground);
+}
+html[data-page="dashboard"] .dash.sleeveStage .mapBase { visibility: hidden; }
+html[data-page="dashboard"] .dash.sleeveStage .kc-corner,
+html[data-page="dashboard"] .dash.sleeveStage .kc-recent,
+html[data-page="dashboard"] .dash.sleeveStage .kc-space { display: none; }
+html[data-page="dashboard"] .dash.sleeveStage .kc-clock { top: 2rem; right: 2.2rem; }
+html[data-page="dashboard"] .kc-sleeve__cover {
+  position: absolute; left: 8vw; top: 50%; transform: translateY(-50%);
+  width: 65vh; height: 65vh; object-fit: cover; border-radius: 6px;
+  box-shadow: 0 30px 80px var(--kc-backdrop);
+}
+html[data-page="dashboard"] .kc-sleeve__cover--none {
+  display: grid; place-items: center; background: var(--kc-raised); color: var(--kc-mute);
+}
+html[data-page="dashboard"] .kc-sleeve__cover--none svg { width: 30%; height: 30%; stroke-width: 1.25; }
+html[data-page="dashboard"] .kc-sleeve__text {
+  position: absolute; left: calc(8vw + 65vh + 5vw); right: 4vw; top: 50%; transform: translateY(-40%);
+}
+html[data-page="dashboard"] .kc-sleeve__title {
+  font-size: 4.25rem; font-weight: 800; line-height: 1.02; letter-spacing: -0.02em; color: var(--kc-ink);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; text-wrap: balance;
+}
+html[data-page="dashboard"] .kc-sleeve__artist {
+  margin-top: 1.1rem; font-size: 2.1rem; font-weight: 500; color: var(--kc-ink); opacity: 0.86;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html[data-page="dashboard"] .kc-sleeve__album {
+  margin-top: 0.5rem; font-size: 1.6rem; color: var(--kc-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html[data-page="dashboard"] .kc-sleeve__radio {
+  position: absolute; left: 8vw; bottom: 1.6rem; font-size: var(--kc-k-pill); color: var(--kc-mute);
+}
+html[data-page="dashboard"] .kc-sleeve__radio i { font-style: normal; color: var(--kc-glass); }

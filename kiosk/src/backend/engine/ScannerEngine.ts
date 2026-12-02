@@ -180,6 +180,8 @@ export type EngineEvent =
   // service). Synthesized by the server, like "alert".
   | { type: "reload"; ts: number }
   | { type: "statusChanged"; ts: number }
+  // AirPlay started, stopped or changed track (airplay.ts): the wall re-reads GET /api/airplay.
+  | { type: "airplay"; ts: number }
   | { type: "error"; code: string; message: string; ts: number };
 
 export type EngineListener = (event: EngineEvent) => void;

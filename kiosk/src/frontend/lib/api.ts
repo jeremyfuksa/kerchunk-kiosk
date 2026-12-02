@@ -1,5 +1,9 @@
 import type { Config, Channel } from "../../backend/config/schema.js";
 
+/** GET /api/airplay (backend airplay.ts status()), as the wall reads it. */
+export interface AirplayTrackDto { title: string; artist: string; album: string; art: number | null }
+export interface AirplayDto { playing: boolean; blocked: boolean; track?: AirplayTrackDto | null }
+
 /** GET /api/channels/duplicates — richest row first in each set. */
 export interface DuplicateSet { freq: number; channels: Array<{ channel: Channel; completeness: number }> }
 /** GET /api/recommendations/archive — tracked channels not heard in 30 days. */
@@ -62,6 +66,8 @@ export interface HfStatus { band: string; centerHz: number; listenHz: number | n
 export interface SpaceWeatherNow { solarFlux: number | null; kp: number | null; r: number | null; s: number | null; g: number | null }
 
 export const api = {
+  // 404 = no receiver on this backend (fake engine, or no AirPlay): treated as "not playing".
+  getAirplay: (signal?: AbortSignal) => fetch("/api/airplay", { signal }).then((r) => (r.ok ? r.json() as Promise<AirplayDto> : null)),
   getSpaceWeather: (signal?: AbortSignal) => fetch("/api/space-weather", { signal }).then(j<SpaceWeatherNow>),
   getConfig: fetchConfigShared,
   putConfig: (cfg: Config) => {
