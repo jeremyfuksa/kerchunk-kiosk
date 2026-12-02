@@ -81,3 +81,13 @@ TEST(protocol_parses_cc_audible_ranges) {
   auto absent = kc::parse_command(R"({"cmd":"tune","centerHz":1})", err);
   CHECK(!std::get<kc::TuneCmd>(*absent).cc_audible_hz.has_value());   // absent = all CC audible
 }
+
+TEST(protocol_parses_speaker_handoff) {
+  std::string err;
+  auto off = kc::parse_command(R"({"cmd":"speaker","on":false})", err);
+  CHECK(off && !std::get<kc::SpeakerCmd>(*off).on);
+  auto on = kc::parse_command(R"({"cmd":"speaker","on":true})", err);
+  CHECK(on && std::get<kc::SpeakerCmd>(*on).on);
+  CHECK(!kc::parse_command(R"({"cmd":"speaker"})", err));          // `on` is required
+  CHECK(!kc::parse_command(R"({"cmd":"speaker","on":"no"})", err));
+}

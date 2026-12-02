@@ -207,6 +207,9 @@ export interface ScannerEngine {
   /** Rolling scan-coverage fractions (spec 2026-10-13); engines without a
    *  hop loop omit it. */
   scanCoverage?(): Record<CoverageKind, number> & { windowMs: number };
+  /** AirPlay handoff: let go of the sound card (true) or take it back (false) without a restart.
+   *  Optional — only an engine that owns the speaker in a persistent helper implements it. */
+  setSpeakerReleased?(released: boolean): Promise<void>;
   setVolume(percent: number): Promise<void>;
   setMuted(muted: boolean): Promise<void>;
   readonly state: EngineState;

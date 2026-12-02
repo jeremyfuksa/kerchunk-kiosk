@@ -137,15 +137,29 @@ void FdPump::run() {
   }
 }
 
+int AlsaSink::open_once(std::string& err) {
+  int r = snd_pcm_open(&pcm_, device_.c_str(), SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK);
+  if (r < 0) { pcm_ = nullptr; err = "ALSA open " + device_ + ": " + snd_strerror(r); return r; }
+  // Opened non-blocking only so a busy device can't hang open(); the writer thread wants blocking
+  // writes (it paces itself on the card).
+  r = snd_pcm_nonblock(pcm_, 0);
+  if (r < 0) { err = "ALSA nonblock(0) " + device_ + ": " + snd_strerror(r); close_pcm(); return r; }
+  r = snd_pcm_set_params(pcm_, SND_PCM_FORMAT_S16_LE, SND_PCM_ACCESS_RW_INTERLEAVED, 1, AUDIO_RATE, 1, ALSA_LATENCY_US);
+  if (r < 0) { err = "ALSA params: " + std::string(snd_strerror(r)); close_pcm(); return r; }
+  return 0;
+}
+
+void AlsaSink::close_pcm() {
+  if (!pcm_) return;
+  snd_pcm_drop(pcm_);
+  snd_pcm_close(pcm_);
+  pcm_ = nullptr;
+}
+
 bool AlsaSink::open(std::string& err, const std::function<bool()>& should_stop) {
   int rc = 0;
-  const auto res = BusyRetry::run(
-      [&] {
-        const int r = snd_pcm_open(&pcm_, device_.c_str(), SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK);
-        if (r < 0) pcm_ = nullptr;
-        return r;
-      },
-      should_stop, ALSA_BUSY_RETRY_S, ALSA_BUSY_RETRY_MS, rc);
+  std::string last;
+  const auto res = BusyRetry::run([&] { return open_once(last); }, should_stop, ALSA_BUSY_RETRY_S, ALSA_BUSY_RETRY_MS, rc);
   if (res == BusyRetry::Result::Aborted) { err = "aborted"; return false; }
   if (res == BusyRetry::Result::TimedOut) {
     char s[32];
@@ -153,28 +167,21 @@ bool AlsaSink::open(std::string& err, const std::function<bool()>& should_stop) 
     err = "ALSA device " + device_ + " busy for " + s + " s";
     return false;
   }
-  if (res == BusyRetry::Result::Failed) { err = "ALSA open " + device_ + ": " + snd_strerror(rc); return false; }
-  // Opened non-blocking only so a busy device can't hang open(); the writer thread wants blocking
-  // writes (it paces itself on the card).
-  rc = snd_pcm_nonblock(pcm_, 0);
-  if (rc < 0) { err = "ALSA nonblock(0) " + device_ + ": " + snd_strerror(rc); snd_pcm_close(pcm_); pcm_ = nullptr; return false; }
-  rc = snd_pcm_set_params(pcm_, SND_PCM_FORMAT_S16_LE, SND_PCM_ACCESS_RW_INTERLEAVED, 1, AUDIO_RATE, 1, ALSA_LATENCY_US);
-  if (rc < 0) { err = "ALSA params: " + std::string(snd_strerror(rc)); snd_pcm_close(pcm_); pcm_ = nullptr; return false; }
+  if (res == BusyRetry::Result::Failed) { err = last; return false; }
   return true;
 }
 
 void AlsaSink::start() {
-  if (!pcm_) return;   // open() never succeeded -- nothing to run
+  // No card yet is fine only when it was released at spawn (--speaker-released): the writer opens
+  // it once it's handed back. Otherwise open() never succeeded and there is nothing to run.
+  if (!pcm_ && !released_.load()) return;
   running_ = true;
   t_ = std::thread([this] { run(); });
 }
 
 void AlsaSink::stop() {
-  if (!running_.exchange(false)) { if (pcm_) { snd_pcm_close(pcm_); pcm_ = nullptr; } return; }
-  t_.join();
-  snd_pcm_drop(pcm_);
-  snd_pcm_close(pcm_);
-  pcm_ = nullptr;
+  if (running_.exchange(false)) t_.join();
+  close_pcm();
 }
 
 std::string AlsaSink::format_stats(const Stats& s, double window_s) {
@@ -192,7 +199,39 @@ void AlsaSink::run() {
   double waited_ms = 0;
   int consecutive_fail = 0;
   bool logged = false;
+  auto retry_at = std::chrono::steady_clock::now();
+  bool reopen_logged = false;
   while (running_) {
+    switch (SpeakerGate::decide(released_.load(std::memory_order_relaxed), pcm_ != nullptr)) {
+      case SpeakerGate::Action::Close:
+        close_pcm();
+        log_("speaker released: " + device_ + " is free for another player");
+        if (on_change_) on_change_(false);
+        continue;
+      case SpeakerGate::Action::Discard:
+        ring_.discard(ring_.size());   // nobody is listening: keep the ring from filling up
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        continue;
+      case SpeakerGate::Action::Reopen: {
+        ring_.discard(ring_.size());
+        if (std::chrono::steady_clock::now() < retry_at) { std::this_thread::sleep_for(std::chrono::milliseconds(10)); continue; }
+        std::string err;
+        const int r = open_once(err);
+        if (r < 0) {
+          // Busy = the other player hasn't let go yet: keep trying. Anything else is logged once.
+          if (r != -EBUSY && r != -EAGAIN && !reopen_logged) { reopen_logged = true; log_(err + " (retrying)"); }
+          retry_at = std::chrono::steady_clock::now() + std::chrono::milliseconds(ALSA_BUSY_RETRY_MS);
+          continue;
+        }
+        reopen_logged = false;
+        underrun = false;
+        waited_ms = 0;
+        log_("speaker reclaimed: " + device_);
+        if (on_change_) on_change_(true);
+        continue;
+      }
+      case SpeakerGate::Action::Play: break;
+    }
     if (const size_t d = JitterPolicy::drop_for(ring_.size(), buffer_)) {   // SDR clock vs sound-card clock drift
       ring_.discard(d);
       drift_.fetch_add(d, std::memory_order_relaxed);

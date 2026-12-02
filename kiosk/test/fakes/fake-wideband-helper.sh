@@ -51,6 +51,9 @@ while IFS= read -r line; do
   [ -n "${FAKE_WB_CMDS_FILE:-}" ] && echo "$line" >> "$FAKE_WB_CMDS_FILE"
   case "$line" in
     *'"cmd":"quit"'*) exit 0 ;;
+    # AirPlay handoff: ack like the real helper once the card has changed hands.
+    *'"cmd":"speaker","on":false'*) echo '{"ev":"speaker","on":false}' ;;
+    *'"cmd":"speaker","on":true'*) echo '{"ev":"speaker","on":true}' ;;
     *'"cmd":"tune"'*)
       [ -n "${FAKE_WB_TUNES_FILE:-}" ] && echo "$line" >> "$FAKE_WB_TUNES_FILE"
       # Ack every tune; the engine asserts hop ORDER via FAKE_WB_TUNES_FILE,

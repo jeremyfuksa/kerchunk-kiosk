@@ -606,6 +606,24 @@ export const configSchema = z.object({
     // and so air band, never gets it. Absent = none, which passes audio to about 8 kHz.
     amAudioLpfHz: z.number().int().min(1000).max(24000).optional(),
   }).optional(),
+  // AirPlay receiver (shairport-sync, a child of the backend at `niceness`). While a phone plays,
+  // the scanner helper lets go of the sound card (audio.sink) and takes it back when play stops.
+  // Weather wins: in weather mode (a SAME break-in or the operator's choice) the receiver is
+  // stopped, so NWR always has the speaker. Applies live.
+  airplay: z.object({
+    enabled: z.boolean().default(false),
+    // The name phones show. Written into shairport-sync's config, so no quotes or backslashes.
+    name: z.string().regex(/^[^"\\\n]{1,50}$/).default("Kerchunk"),
+    niceness: z.number().int().min(0).max(19).default(19),
+    // dB between the phone's volume slider at the top and at the bottom. shairport-sync's own
+    // default is the software attenuator's whole ~96 dB, which leaves anything short of a
+    // full slider far quieter than the scanner. 30 is the narrowest it accepts.
+    volumeRangeDb: z.number().int().min(30).max(150).default(30),
+    // dB the card's volume control is raised by while AirPlay plays (digital audio can't go past
+    // full scale, so the gain is analogue). Music from a phone measured ~8 dB under the scanner's
+    // AGC level (-18 dBFS) on 2026-12-02. Never lifts the control past 0 dB.
+    gainDb: z.number().min(0).max(30).default(8),
+  }).optional(),
   // HF mode (spec 2026-11-02-hf-mode). Needs spyserver. Every absent knob takes its default
   // from hf/sweep.ts. Applies live, except bands, which apply on entering HF mode.
   hf: z.object({

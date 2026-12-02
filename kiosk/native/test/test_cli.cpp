@@ -182,3 +182,13 @@ TEST(cli_audio_buffer_ms_range) {
   kc::Cli e;
   CHECK(!parse({"--audio-buffer-ms", "-1"}, e, err));
 }
+
+TEST(cli_speaker_released_flag) {
+  kc::Cli c;
+  std::string err;
+  CHECK(parse({"--sink", "plughw:CARD=PCH,DEV=0"}, c, err));
+  CHECK(!c.speaker_released);
+  kc::Cli r;
+  CHECK(parse({"--sink", "plughw:CARD=PCH,DEV=0", "--speaker-released"}, r, err));
+  CHECK(r.speaker_released);
+}

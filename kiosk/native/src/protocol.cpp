@@ -32,6 +32,7 @@ std::optional<Command> parse_command(const std::string& line, std::string& err) 
     if (!j.is_object()) { err = "command is not an object"; return std::nullopt; }
     const std::string cmd = get_or<std::string>(j, "cmd", "");
     if (cmd == "quit") return Command{QuitCmd{}};
+    if (cmd == "speaker") return Command{SpeakerCmd{j.at("on").get<bool>()}};
     if (cmd == "known") return Command{KnownCmd{num_list(j, "knownHz")}};
     if (cmd == "skip") return Command{SkipCmd{get_or<double>(j, "holdoffS", SKIP_HOLDOFF_S)}};
     if (cmd == "alert_unmute") return Command{AlertUnmuteCmd{j.at("id").get<std::string>(), get_or<double>(j, "holdS", 30.0)}};
