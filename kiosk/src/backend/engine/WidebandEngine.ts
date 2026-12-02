@@ -960,6 +960,7 @@ export class WidebandEngine implements ScannerEngine {
         // helper's global defaults. Resolved from banks by the server.
         ...(c.openAboveFloorDb !== undefined ? { openDb: c.openAboveFloorDb } : {}),
         ...(c.hangMs !== undefined ? { hangMs: c.hangMs } : {}),
+        ...(c.carrierHold ? { carrierHold: true } : {}),
         // CTCSS tone squelch (omitted = carrier squelch only, as before).
         ...(c.ctcssHz !== undefined ? { ctcssHz: c.ctcssHz } : {}),
         // DCS squelch ("023N"); the schema keeps it exclusive with ctcssHz.

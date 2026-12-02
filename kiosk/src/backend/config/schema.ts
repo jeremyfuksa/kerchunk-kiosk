@@ -589,6 +589,9 @@ export const configSchema = z.object({
     modes: z.record(z.string().regex(/^([1-9]|[1-3]\d|40)$/), z.enum(["am", "lsb"])).optional(),
     ssbOpenDb: z.number().positive().max(40).optional(),
     ssbHangMs: z.number().int().min(0).max(10_000).optional(),
+    // AM channels: once open, only the carrier mutes or closes them; opening still needs
+    // quieting. Absent = on. false = the old gate, which chops weak stations.
+    amCarrierHold: z.boolean().optional(),
   }).optional(),
   // The Airspy HF+ on SpyServer. When set, CB mode listens through it instead of
   // the scan radio (spec 2026-11-02-hf-mode). gain = the server's gain index,
