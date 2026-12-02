@@ -39,7 +39,10 @@ struct KnownCmd { std::vector<double> known_hz; };
 struct SkipCmd { double holdoff_s = SKIP_HOLDOFF_S; };
 struct AlertUnmuteCmd { std::string id; double hold_s = 30.0; };
 struct QuitCmd {};
-using Command = std::variant<TuneCmd, KnownCmd, SkipCmd, AlertUnmuteCmd, QuitCmd>;
+// Hand the sound card to another player (AirPlay) and take it back: on=false closes the ALSA device,
+// on=true reopens it. Demodulation, events and the tee carry on either way; only the card is let go.
+struct SpeakerCmd { bool on = true; };
+using Command = std::variant<TuneCmd, KnownCmd, SkipCmd, AlertUnmuteCmd, QuitCmd, SpeakerCmd>;
 
 // nullopt + err on malformed JSON, unknown cmd, or wrong field types. Never throws.
 std::optional<Command> parse_command(const std::string& line, std::string& err);

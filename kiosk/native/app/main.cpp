@@ -98,6 +98,9 @@ static int run_replay(const kc::Cli& c) {
 
 static std::atomic<bool> g_stop{false};
 static void on_signal(int) { g_stop = true; }
+// Set by the stdin reader on a `speaker` command; the main loop hands it to the AlsaSink. A global
+// for the same reason as g_stop: the detached reader can outlive run_live's locals.
+static std::atomic<bool> g_speaker_released{false};
 
 static int run_live(const kc::Cli& c) {
   // SIGPIPE is ignored process-wide in main(); only the shutdown signals are handled here.
@@ -141,6 +144,8 @@ static int run_live(const kc::Cli& c) {
       // quit also raises g_stop directly: it can never be lost to a full queue or to init not
       // having reached the loop yet.
       if (std::holds_alternative<kc::QuitCmd>(*cmd)) g_stop = true;
+      // The card is the main loop's business, not the DSP engine's: never queued.
+      if (auto* sp = std::get_if<kc::SpeakerCmd>(&*cmd)) { g_speaker_released = !sp->on; continue; }
       if (!cmds_p->try_push(*cmd)) events_p->log("command queue full; dropped a command");
     }
     g_stop = true;   // EOF = parent went away (a flag, not a queued quit: can't be dropped)
@@ -160,9 +165,15 @@ static int run_live(const kc::Cli& c) {
     return 1;
   }
   if (g_stop) return 0;
+  if (c.speaker_released) g_speaker_released = true;
   if (c.sink != "none") {
     alsa = std::make_unique<kc::AlsaSink>(c.sink, log, c.audio_buffer_ms);
-    if (!alsa->open(err, [] { return g_stop.load(); })) {
+    // Released (by --speaker-released, or a `speaker` command that beat us here): another player
+    // has the card, so don't wait on it. The writer opens it once it's handed back.
+    const bool released = g_speaker_released.load();
+    alsa->set_released(released);
+    alsa->on_change([&events](bool on) { events.emit({{"ev", "speaker"}, {"on", on}}); });
+    if (!released && !alsa->open(err, [] { return g_stop.load(); })) {
       if (g_stop) return 0;   // asked to stop while waiting for a busy card: clean exit
       std::fprintf(stderr, "kerchunk-dsp: %s\n", err.c_str());
       return 1;
@@ -187,6 +198,7 @@ static int run_live(const kc::Cli& c) {
   int rc = 0;
   auto stats_at = std::chrono::steady_clock::now();
   while (!g_stop && !loop.quit()) {
+    if (alsa) alsa->set_released(g_speaker_released.load(std::memory_order_relaxed));
     if (alsa && std::chrono::steady_clock::now() - stats_at >= std::chrono::duration<double>(kc::AUDIO_STATS_EVERY_S)) {
       stats_at = std::chrono::steady_clock::now();
       const std::string line = kc::AlsaSink::format_stats(alsa->take_stats(), kc::AUDIO_STATS_EVERY_S);

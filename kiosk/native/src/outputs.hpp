@@ -147,6 +147,16 @@ struct BusyRetry {
   }
 };
 
+// What the ALSA writer does about the card itself, before any audio (unit-tested in isolation).
+// `released` = another player (AirPlay) has the card; `open` = we hold it now.
+struct SpeakerGate {
+  enum class Action { Play, Close, Reopen, Discard };
+  static Action decide(bool released, bool open) {
+    if (released) return open ? Action::Close : Action::Discard;
+    return open ? Action::Play : Action::Reopen;
+  }
+};
+
 class AlsaSink {
  public:
   AlsaSink(std::string device, LogFn log, int buffer_ms = 0)
@@ -157,6 +167,12 @@ class AlsaSink {
   bool open(std::string& err, const std::function<bool()>& should_stop = {});
   void start();
   void stop();
+  // Let another player have the card (true) or take it back (false), without stopping the writer:
+  // the writer thread closes or reopens the device itself, between periods. While released the
+  // audio is discarded and a reopen retries every ALSA_BUSY_RETRY_MS until the card is free.
+  // on_change(on) fires on the writer thread once the card is actually closed (false) or open (true).
+  void set_released(bool r) { released_.store(r, std::memory_order_relaxed); }
+  void on_change(std::function<void(bool)> f) { on_change_ = std::move(f); }   // before start()
   size_t write(const int16_t* x, size_t n) {
     const size_t w = ring_.write(x, n);
     if (w < n) overflow_.fetch_add(n - w, std::memory_order_relaxed);
@@ -174,7 +190,11 @@ class AlsaSink {
 
  private:
   void run();
+  int open_once(std::string& err);   // one non-blocking open + params; 0 or a negative errno
+  void close_pcm();
   std::atomic<uint64_t> overflow_{0}, drift_{0}, underrun_{0}, xruns_{0};
+  std::atomic<bool> released_{false};
+  std::function<void(bool)> on_change_;
   std::string device_;
   LogFn log_;
   AudioBuffer buffer_;

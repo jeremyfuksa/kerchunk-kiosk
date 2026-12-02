@@ -183,3 +183,11 @@ TEST(alsa_policy_resumes_only_at_target_after_underrun) {
   CHECK(kc::AlsaPolicy::decide(24000, true, 0, b.resume_at) == kc::AlsaPolicy::Action::Read);
   CHECK(kc::AlsaPolicy::decide(kc::ALSA_PERIOD, false, 0, b.resume_at) == kc::AlsaPolicy::Action::Read);   // flowing is unaffected
 }
+
+TEST(speaker_gate_releases_and_reclaims_the_card) {
+  using A = kc::SpeakerGate::Action;
+  CHECK(kc::SpeakerGate::decide(false, true) == A::Play);
+  CHECK(kc::SpeakerGate::decide(true, true) == A::Close);      // AirPlay asked: let go
+  CHECK(kc::SpeakerGate::decide(true, false) == A::Discard);   // released: drop audio, hold nothing
+  CHECK(kc::SpeakerGate::decide(false, false) == A::Reopen);   // handed back: take it again
+}

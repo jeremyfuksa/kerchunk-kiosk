@@ -1827,3 +1827,27 @@ exit 3
     expect(err?.type === "error" && err.message).toContain("another client");
   });
 });
+
+describe("WidebandEngine AirPlay speaker handoff", () => {
+  it("sends the speaker command and resolves on the helper's ack", async () => {
+    const cmds = tmpFile("cmds");
+    const { engine } = makeEngine({ FAKE_WB_CMDS_FILE: cmds });
+    await engine.start(cfg([VHF_A]));
+    await waitFor(() => lines(cmds).some((l) => l.includes('"cmd":"tune"')), 1000);
+    await engine.setSpeakerReleased(true);
+    await engine.setSpeakerReleased(false);
+    await engine.stop();
+    const speaker = lines(cmds).filter((l) => l.includes('"cmd":"speaker"'));
+    expect(speaker).toEqual(['{"cmd":"speaker","on":false}', '{"cmd":"speaker","on":true}']);
+  });
+
+  it("a helper spawned while AirPlay has the card starts without it", async () => {
+    const args = tmpFile("args");
+    const { engine } = makeEngine({ FAKE_WB_ARGS_FILE: args });
+    await engine.setSpeakerReleased(true);   // no helper yet: just remembered
+    await engine.start(cfg([VHF_A]));
+    await waitFor(() => lines(args).length > 0, 1000);
+    await engine.stop();
+    expect(lines(args)[0]).toContain("--speaker-released");
+  });
+});

@@ -33,6 +33,7 @@ import { SystemStats, classifyHealth } from "./systemStats.js";
 import { CcSampleStore } from "./ccSampleStore.js";
 import { CcRecorder } from "./ccRecorder.js";
 import { isLoopback } from "./wallWatchdog.js";
+import type { AirplayReceiver } from "./airplay.js";
 
 export interface ServerDeps {
   /** HF mode's record of what it heard. Absent = HF still runs, but nothing is logged. */
@@ -50,6 +51,8 @@ export interface ServerDeps {
   /** Optional durable activity history (ROADMAP Idea 5). */
   history?: Pick<HistoryStore, "record" | "release" | "query" | "heardFreqs" | "sites" | "stats" | "deleteAlert" | "clearAlerts">
     & Partial<Pick<HistoryStore, "setRf">>;
+  /** AirPlay receiver (airplay.ts). Absent = no AirPlay routes do anything. */
+  airplay?: Pick<AirplayReceiver, "apply" | "setBlocked" | "onPlay" | "onStop" | "status">;
   /** Dedicated weather radio engine (Idea 10): its SAME events feed the
    *  same tee as the main engine's. */
   weatherEngine?: ScannerEngine;
@@ -307,6 +310,13 @@ export function createServer(deps: ServerDeps): { server: Server; getConfig: () 
   };
   // The wall polls every 5 s; this makes it poll now, so a hit or a mode change shows on time.
   const statusChanged = (): void => { deps.wsHub.broadcast({ type: "statusChanged", ts: Date.now() }); };
+  // Weather wins the speaker: AirPlay is stopped for as long as the scanner is in weather mode
+  // (a SAME break-in or the operator's choice). Call after every mode change.
+  const syncAirplay = (): void => {
+    void deps.airplay?.setBlocked(mode === "weather")
+      .catch((e) => console.error(`[airplay] ${(e as Error).message}`));
+  };
+  syncAirplay();
   const hf = new HfController({
     config: () => config.hf as HfConfig | undefined,
     apply: (tune) => {
@@ -700,6 +710,7 @@ export function createServer(deps: ServerDeps): { server: Server; getConfig: () 
     breakIn = false;                  // break-in over; thermal management resumes
     if (mode !== "weather") return;   // operator changed it; leave alone
     mode = breakInFrom;
+    syncAirplay();
     statusChanged();
     if (mode === "hf") hf.resume();
     void switchMode(scanConfigFor(mode, null))
@@ -749,6 +760,7 @@ export function createServer(deps: ServerDeps): { server: Server; getConfig: () 
       mode = "weather";
       monitorChannel = null;
       breakIn = true;   // freeze safetyMode bounces until we revert
+      syncAirplay();
       void switchMode(scanConfigFor("weather", null))
         .catch((e) => console.error(`[switchMode] weather break-in failed: ${(e as Error).message}`));
       if (sameRevertTimer) clearTimeout(sameRevertTimer);
@@ -986,7 +998,7 @@ export function createServer(deps: ServerDeps): { server: Server; getConfig: () 
         const f = monitorChannel.freq;
         const stillKnown = config.channels.some((c) => c.freq === f)
           || (config.discoveries ?? []).some((d) => d.freq === f);
-        if (!stillKnown) { mode = "scan"; monitorChannel = null; saveMode(); }
+        if (!stillKnown) { mode = "scan"; monitorChannel = null; saveMode(); syncAirplay(); }
       }
       // Restart the engine only when the change is scan-RELEVANT. Pure
       // metadata (dismissing discoveries, lockout edits) only moves knownHz —
@@ -1020,6 +1032,8 @@ export function createServer(deps: ServerDeps): { server: Server; getConfig: () 
         }
       }
       if (familiesChanged) deps.wsHub.broadcast({ type: "reload", ts: Date.now() });
+      void deps.airplay?.apply(config.airplay, config.audio.sink)
+        .catch((e) => console.error(`[airplay] ${(e as Error).message}`));
       return json(res, 200, config);
     }
 
@@ -1216,6 +1230,21 @@ export function createServer(deps: ServerDeps): { server: Server; getConfig: () 
       await persistAndReload();
       return json(res, 200, { weatherChannel });
     }
+    if (method === "GET" && path === "/api/airplay") {
+      if (!deps.airplay) return json(res, 404, { error: "AirPlay not available" });
+      return json(res, 200, deps.airplay.status());
+    }
+
+    // shairport-sync's play hooks (airplay.ts). Local only: they move the sound card. The play
+    // hook answers once the scanner has let go of the card, so shairport-sync can open it.
+    if (method === "POST" && (path === "/api/airplay/play" || path === "/api/airplay/stop")) {
+      if (!isLoopback(req.socket.remoteAddress)) return json(res, 403, { error: "local only" });
+      if (!deps.airplay) return json(res, 404, { error: "AirPlay not available" });
+      if (path === "/api/airplay/stop") { await deps.airplay.onStop(); return json(res, 200, deps.airplay.status()); }
+      const ok = await deps.airplay.onPlay();
+      return json(res, ok ? 200 : 409, deps.airplay.status());
+    }
+
     if (method === "POST" && path === "/api/mode") {
       const body = await readBody(req);
       const next = body?.mode;
@@ -1231,6 +1260,7 @@ export function createServer(deps: ServerDeps): { server: Server; getConfig: () 
       breakIn = false;
       mode = next;
       monitorChannel = null;
+      syncAirplay();
       if (mode === "hf") hf.start();
       saveMode();
       statusChanged();
@@ -1260,6 +1290,7 @@ export function createServer(deps: ServerDeps): { server: Server; getConfig: () 
       };
       hf.stop();
       mode = "monitor";
+      syncAirplay();
       saveMode();
       statusChanged();
       await switchMode(scanConfigFor(mode, monitorChannel));
@@ -1270,6 +1301,7 @@ export function createServer(deps: ServerDeps): { server: Server; getConfig: () 
       hf.stop();
       mode = "scan";
       monitorChannel = null;
+      syncAirplay();
       saveMode();
       statusChanged();
       await switchMode(scanConfigFor(mode, null));

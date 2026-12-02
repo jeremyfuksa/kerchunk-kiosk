@@ -277,6 +277,12 @@ even with green checks.
   Schedules: `hf/schedule.ts` + `scheduleStore.ts` fetch EiBi (HTTP only, its cert is expired), Aoki and HFCC
   daily into `schedules/` beside the config, keeping the last good copy. Runtime only, never in the repo:
   Aoki and HFCC state no redistribution terms. Station names are always "likely".
+- **AirPlay** (`airplay.ts`, `config.airplay` `{enabled, name, niceness}`, live via `PUT /api/config`):
+  shairport-sync (Ubuntu package, classic AirPlay, its system service disabled) runs as a niced child
+  of the backend. Its play hooks call `POST /api/airplay/play|stop`, and the scanner helper closes or
+  reopens the card with the `speaker` command (`--speaker-released` at spawn), never a restart.
+  Weather wins: weather mode (break-in or chosen) stops the receiver (`syncAirplay` in `server.ts`).
+  AirPlay plays through the same `Master` volume and mute as the scanner.
 - **Engine abstraction.** Everything runs behind the `ScannerEngine` interface
   (`src/backend/engine/`), with three implementations: `WidebandEngine`
   (default; spawns the `kerchunk-dsp` C++ helper), `RtlFmEngine` (sequential

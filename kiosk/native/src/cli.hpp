@@ -22,6 +22,7 @@ struct Cli {
   int audio_fd = -1;
   std::string iq_file, tune_json, audio_out, same_out;
   bool realtime = false;
+  bool speaker_released = false;   // --speaker-released: spawn without the card (another player has it)
 };
 bool parse_cli(int argc, const char* const* argv, Cli& out, std::string& err);
 }  // namespace kc

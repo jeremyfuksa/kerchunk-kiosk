@@ -27,6 +27,7 @@ import { NwsWeather } from "./weather.js";
 import { SpaceWeather } from "./spaceWeather.js";
 import { HistoryStore } from "./history.js";
 import { dirname } from "node:path";
+import { AirplayReceiver } from "./airplay.js";
 import type { EngineEvent } from "./engine/ScannerEngine.js";
 import { WallWatchdog, wallWatchdogSchema } from "./wallWatchdog.js";
 import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
@@ -330,11 +331,24 @@ let receptionLog: ReceptionLog | undefined;
 try { receptionLog = new ReceptionLog({ path: join(dirname(CONFIG_PATH), "reception.db") }); }
 catch (e) { console.error(`[hf] reception log unavailable: ${(e as Error).message}`); }
 
+// AirPlay receiver (config.airplay): shares the scanner's card through the helper's speaker
+// handoff. Needs a helper that can hand it over, and never runs under the fake engine (a dev
+// backend on the appliance must not take the real card).
+const speakerEngine = engine instanceof WidebandEngine ? engine : null;
+const airplay = speakerEngine
+  ? new AirplayReceiver({
+    port: PORT,
+    confDir: dirname(CONFIG_PATH),
+    releaseSpeaker: (released) => speakerEngine.setSpeakerReleased(released),
+  })
+  : undefined;
+
 const { server, getConfig, bootScanConfig } = createServer({
   modeStore: new ModeStore(join(dirname(CONFIG_PATH), "mode.json")),
   ...(receptionLog ? { receptionLog } : {}),
   hfCandidates: (hz, ts) => schedules.candidates(hz, ts),
   configStore, engine, weatherEngine, activityLog, wsHub, staticDir: STATIC_DIR,
+  ...(airplay ? { airplay } : {}),
   lookup, weather, history, aircraftFeed, radar, lightning,
   spaceWeather: new SpaceWeather({ ttlMs: config.display?.hf.spaceWeatherMs ?? 1_800_000 }),
   ccSampleDir: join(dirname(CONFIG_PATH), "cc-samples"),
@@ -411,7 +425,12 @@ server.listen(PORT, () => {
     // puts PCH at index 1 (volume then silently failed to persist on boot).
     .then(() => setVolume(config.audio.volume, { card: config.audio.mixerCard, control: config.audio.mixerControl }))
     .then(() => setMuted(config.audio.muted, { card: config.audio.mixerCard, control: config.audio.mixerControl }))
-    .catch((err) => console.error("engine start failed:", err));
+    .catch((err) => console.error("engine start failed:", err))
+    // After the scanner has the card, so shairport-sync never races it for the card at boot.
+    .finally(() => {
+      void airplay?.apply(getConfig().airplay, getConfig().audio.sink)
+        .catch((e) => console.error(`[airplay] ${(e as Error).message}`));
+    });
   // mixerControl "auto" (default): when the live output changes (headphone jack
   // plugged/unplugged), re-apply the saved volume + mute to the new control.
   watchOutput({ card: config.audio.mixerCard, control: config.audio.mixerControl }, (control) => {
@@ -430,6 +449,7 @@ const shutdown = async (): Promise<void> => {
   aircraftFeed?.stop();
   radar?.stop();
   lightning?.stop();
+  await airplay?.close();
   await Promise.all([engine.stop(), weatherEngine?.stop() ?? Promise.resolve()]);
   server.close();
   process.exit(0);

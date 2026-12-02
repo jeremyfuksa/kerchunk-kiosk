@@ -134,6 +134,8 @@ const SCHED_TICK_MS = 100;
 // arrives ~5 Hz, pass it through at up to 4 Hz for a live-feeling needle.
 const SIGNAL_THROTTLE_MS = 250;
 const QUIT_GRACE_MS = 500;
+// Longest a speaker handoff waits for the helper to confirm the card changed hands.
+const SPEAKER_ACK_MS = 2_000;
 // A helper alive this long is considered healthy; its eventual death starts
 // a fresh failure-escalation window instead of compounding an old one.
 const HEALTHY_AFTER_MS = 10_000;
@@ -160,6 +162,7 @@ function defaultHelperCmd(): string[] {
 
 interface HelperEvent {
   ev: string;
+  on?: boolean;
   center?: number;
   floorDb?: number;
   carriers?: Array<{ hz: number; db: number; peakHz?: number; steadyDb?: number }>;
@@ -205,6 +208,13 @@ export class WidebandEngine implements ScannerEngine {
   private childStdout: ReadlineInterface | null = null;
   private childStderr: ReadlineInterface | null = null;
   private lastStderrLine = "";
+
+  // AirPlay handoff: the scanner helper lets go of the sound card while another player has it.
+  // speakerReleased is what we want (it survives respawns: the next helper starts without the
+  // card); cardHeld is what the live helper last reported.
+  private speakerReleased = false;
+  private cardHeld = false;
+  private speakerWaiters = new Set<{ on: boolean; done: () => void }>();
 
   private openIds = new Set<string>();
   private audibleId: string | null = null;
@@ -612,6 +622,7 @@ export class WidebandEngine implements ScannerEngine {
     // toScanConfig; set true on the dedicated weather engine). Off => no
     // multimon-ng process and no last-lane tap.
     if (cfg.sameEnable) args.push("--same-enable");
+    if (this.speakerReleased && cfg.audioSink !== "none") args.push("--speaker-released");
     if (!spy && cfg.gain !== "auto") args.push("--gain", String(cfg.gain));
     // Quieting squelch threshold on kerchunk-dsp's own dB scale (default -6).
     if (cfg.nativeQuietDb !== undefined) args.push("--quiet-db", String(cfg.nativeQuietDb));
@@ -660,6 +671,7 @@ export class WidebandEngine implements ScannerEngine {
     });
     child.stdio[3]?.on("error", () => { /* tee is best-effort */ });
     this.child = child;
+    this.cardHeld = !this.speakerReleased && this.config.audioSink !== "none";
     this.openIds.clear();
     this.audibleId = null;
     this.holdStartedAt = 0;
@@ -735,6 +747,12 @@ export class WidebandEngine implements ScannerEngine {
       case "log":
         if (typeof ev.msg === "string") this.forwardHelperLog(ev.msg);
         break;
+      case "speaker": {
+        if (typeof ev.on !== "boolean") return;
+        this.cardHeld = ev.on;
+        for (const w of this.speakerWaiters) if (w.on === ev.on) w.done();
+        break;
+      }
       case "open": {
         if (typeof ev.id !== "string") return;
         const channel = this.findChannel(ev.id);
@@ -1256,6 +1274,30 @@ export class WidebandEngine implements ScannerEngine {
     if (this.child?.stdin?.writable) {
       this.child.stdin.write(JSON.stringify({ cmd: "known", knownHz }) + "\n");
     }
+  }
+
+  /**
+   * Hand the sound card to another player (released = true) or take it back. The helper keeps
+   * demodulating either way; only the ALSA device is closed or reopened, so nothing restarts.
+   * Resolves once the helper reports the change, or after SPEAKER_ACK_MS. With no live helper
+   * it just records the wish: the next spawn starts without the card.
+   */
+  async setSpeakerReleased(released: boolean): Promise<void> {
+    this.speakerReleased = released;
+    const child = this.child;
+    if (!child?.stdin?.writable || this.config?.audioSink === "none") return;
+    const on = !released;
+    child.stdin.write(JSON.stringify({ cmd: "speaker", on }) + "\n");
+    if (this.cardHeld === on) return;
+    await new Promise<void>((resolve) => {
+      const w = {
+        on,
+        done: () => { clearTimeout(t); this.speakerWaiters.delete(w); resolve(); },
+      };
+      const t = setTimeout(w.done, SPEAKER_ACK_MS);
+      t.unref?.();
+      this.speakerWaiters.add(w);
+    });
   }
 
   /** Subscribe to the live speaker feed (48 kHz mono s16le). Returns an

@@ -51,6 +51,7 @@ bool parse_cli(int argc, const char* const* argv, Cli& c, std::string& err) {
     else if (k == "--survey-db") { if (!ranged(v, 3, 60, c.eng.survey_db)) return false; }
     else if (k == "--same-enable") c.eng.same = true;
     else if (k == "--realtime") c.realtime = true;
+    else if (k == "--speaker-released") c.speaker_released = true;
     else if (k == "--sink") { if (!val(c.sink)) return false; }
     else if (k == "--gain") { if (!val(c.gain)) return false; if (c.gain != "auto" && !to_double(c.gain, d)) { err = "--gain must be auto or dB"; return false; } }
     else if (k == "--rtl-serial") { if (!val(c.rtl_serial)) return false; }
