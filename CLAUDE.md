@@ -17,9 +17,8 @@ only.** Icons are `lucide-static` only, never hand-rolled SVG (operator
 mandate).
 
 **The dev machine is usually the appliance itself** (`/home/kiosk`). It is a
-live radio the operator listens to, and it runs ~1 °C under its 90 °C thermal
-safety trip — treat restarts and CPU spikes as real costs, not free actions
-(see "Deploy & restart discipline").
+live radio the operator listens to. Restart whatever a change needs to prove
+it; a restart only interrupts audio for a moment.
 
 ## The API has an external consumer
 
@@ -88,18 +87,17 @@ USE_FAKE_ENGINE=1 KERCHUNK_CONFIG=/tmp/kc.json npm run dev:backend
 
 `npm run build` also compiles the DSP helper (`build:native:dist`,
 `kiosk/native/`) via cmake/C++ at `--parallel 2`. On the appliance that's a
-real compile, not just `tsc`/`vite` — a thermal cost like any other build. The
+real compile, not just `tsc`/`vite`. The
 binary is installed into `dist/` via temp file + `mv`, so rebuilding under a
 running helper is safe.
 
-## Deploy & restart discipline
+## Deploy
 
 Full deploy on the appliance:
 `git pull && (cd kiosk && npm run build) && sudo systemctl restart kerchunk-kiosk`
-(`sudo` is passwordless here). But **only restart the service for backend
-changes** — the native helper restarts cheaply (well under a core, no
-multi-second graph build), but every restart still interrupts live audio and
-replays the warm-up overlay on the wall.
+(`sudo` is passwordless here). Frontend-only changes don't need a restart
+(below); a backend restart briefly interrupts audio and replays the warm-up
+overlay on the wall.
 
 - **Frontend-only change:** `npm run build` (or at least `build:frontend` +
   `npm run typecheck` — vite/esbuild does no type checking, and a type error
