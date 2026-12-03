@@ -197,6 +197,7 @@ additionally removes orphans (recorded on a hit that never filed) and enforces
 | POST | `/api/system/power` | `{ "action": "reboot" \| "poweroff" }` → `202`, then the helpers stop and `sudo systemctl <action>` runs (`400` unknown action, `503` when unavailable, e.g. tests). |
 | POST | `/api/test/alert` | Fire a canned SAME alert banner for design/verification (`{ alphaTag }`; `{ "clear": true }` dismisses). |
 | POST | `/api/test/tx` | Wall preview: play a synthetic transmission (`active` → `audible` → `signal`… → `release` → `audible(null)`) on a located channel over the WS only — no engine/audio/history. `{ channelId?, holdMs?, lat?, lon? }` (random located channel; hold 6000 ms, clamped 1000–60000; `lat`/`lon` override the broadcast location). A `cb_<n>` channelId (1–40) previews a CB transmission (no location; drives the CB wall). → `{ ok, channelId, holdMs }`; `404` if none. |
+| POST | `/api/test/radar` | Wall preview: serve a staged reflectivity grid in place of the live radar scan, same crop. `{ indices, holdSeconds? }`: `indices` = base64 of `width × height` bytes (row-major, north row first; index = (dBZ + 32) × 2, 0 = no echo), held `holdSeconds` (600, clamped 5–3600), then the live scan returns by itself. `{ "clear": true }` restores it now. Broadcasts `radar` either way. `400` wrong size, `404` radar disabled, `503` before the first scan. `kiosk/scripts/preview-radar.mjs front\|supercell\|clear` builds and sends staged weather. |
 
 ### WebSocket `/ws`
 
