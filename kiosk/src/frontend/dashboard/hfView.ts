@@ -30,8 +30,8 @@ export interface HfReadout {
 }
 
 /** A stage covers the map, so it must not draw underneath. */
-export function mapShouldRun(cbOn: boolean, hfOn: boolean): boolean {
-  return !cbOn && !hfOn;
+export function mapShouldRun(cbOn: boolean, hfOn: boolean, sleeveOn = false): boolean {
+  return !cbOn && !hfOn && !sleeveOn;
 }
 
 export interface HfView {

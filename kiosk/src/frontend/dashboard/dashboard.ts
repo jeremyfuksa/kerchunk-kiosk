@@ -1,6 +1,6 @@
 import type { EngineEvent } from "../../backend/engine/ScannerEngine.js";
 import { ReconnectingWs } from "../lib/wsClient.js";
-import { api, type HfStatus } from "../lib/api.js";
+import { api, type AirplayDto, type HfStatus } from "../lib/api.js";
 import { fmtFreq, esc } from "../lib/format.js";
 import { alertTheme } from "./alertTheme.js";
 import { reloadOnMapFailure } from "./mapRetry.js";
@@ -37,6 +37,7 @@ import { subsolar, sunAltitude } from "./sun.js";
 import { CB_ALL, CB_NAMES_DEFAULT, cbDefaultChannels } from "../../backend/config/cb.js";
 import { DEFAULT_LANES_PER_GROUP } from "../../backend/config/engineDefaults.js";
 import type { MapHandle } from "../map/map.js";
+import { sleeveHtml, sleeveOn, sleeveView, washFromPixels } from "./sleeveView.js";
 import "./dashboard.css";
 
 export interface NowPlaying { freq: number; alphaTag: string; tags?: readonly string[]; }
@@ -188,6 +189,7 @@ export function renderDashboard(root: HTMLElement): void {
       <div id="hfStage" class="kc-hf" aria-hidden="true"><svg id="hfSky" class="kc-hf__layer" viewBox="${STAGE_VIEWBOX}"></svg><div id="hfLand" class="kc-hf__layer"></div><svg id="hfDots" class="kc-hf__layer" viewBox="${STAGE_VIEWBOX}"></svg><svg id="hfTraces" class="kc-hf__layer" viewBox="${STAGE_VIEWBOX}"></svg><svg id="hfLive" class="kc-hf__layer" viewBox="${STAGE_VIEWBOX}"></svg><div id="hfPulse" class="kc-hf__pulse"></div><div id="hfContent"></div></div>
       <canvas id="hfSnap" class="kc-hf__snap" aria-hidden="true" hidden></canvas>
       <div id="hfHaze" class="kc-hf__haze" aria-hidden="true"></div>
+      <div id="sleeve" class="kc-sleeve" aria-hidden="true"></div>
     </div>`;
   // ── Poll budget ─────────────────────────────────────────────────────────
   // Three independent timers (status 5 s, system 10 s, weather 10 min) used to
@@ -211,7 +213,7 @@ export function renderDashboard(root: HTMLElement): void {
         mapMounted = true;
         mapHandle = h;
         dashEl.classList.add("mapStage");
-        if (!mapShouldRun(cbOn, hfOn)) h.pause(); // the page loaded under a stage before the map mounted
+        if (!mapShouldRun(cbOn, hfOn, apOn)) h.pause(); // the page loaded under a stage before the map mounted
       }),
     () => location.reload(),
   );
@@ -295,7 +297,7 @@ export function renderDashboard(root: HTMLElement): void {
   let hfLayersKey = "";
   let hfLit = -1;
   function syncMap(): void {
-    if (mapShouldRun(cbOn, hfOn)) mapHandle?.resume(); else mapHandle?.pause();
+    if (mapShouldRun(cbOn, hfOn, apOn)) mapHandle?.resume(); else mapHandle?.pause();
   }
   let hf: HfStatus | null = null;
   let hfLog: HfHeard[] = [];
@@ -540,6 +542,54 @@ export function renderDashboard(root: HTMLElement): void {
       .catch(() => { /* the dial fills from live events */ });
   }, Number.POSITIVE_INFINITY);
 
+  // ── The Sleeve: AirPlay's stage (sleeveView.ts). Up while a phone plays; the map pauses
+  // under it. Read on each "airplay" WS event through the sequential lane, and once a minute
+  // as a fallback, so a missed event can't leave the wall stuck on a finished song.
+  const sleeveEl = root.querySelector<HTMLElement>("#sleeve")!;
+  let airplay: AirplayDto | null = null;
+  let apOn = false;
+  let sleeveKey = "";
+  let sleeveArt: string | null | undefined;   // undefined = nothing drawn yet
+  function setSleeve(on: boolean): void {
+    if (on === apOn) return;
+    apOn = on;
+    dashEl.classList.toggle("sleeveStage", on);
+    sleeveEl.setAttribute("aria-hidden", String(!on));
+    syncMap();
+    if (!on) { sleeveKey = ""; sleeveArt = undefined; sleeveEl.innerHTML = ""; }
+    schedule();
+  }
+  poller.poll("airplay", () => api.getAirplay()
+    .then((a) => { airplay = a; setSleeve(sleeveOn(a)); schedule(); })
+    .catch(() => { /* keep what's showing; the next event or minute retries */ }), 60_000);
+  function paintSleeve(): void {
+    const top = state.log[0];
+    const v = sleeveView({ airplay, lastHeard: top ? { alphaTag: top.alphaTag, ts: top.ts } : null, now: Date.now() });
+    if (v.key === sleeveKey) {
+      const line = sleeveEl.querySelector<HTMLElement>(".kc-sleeve__radio span");
+      if (line && line.textContent !== v.radio) line.textContent = v.radio;
+      return;
+    }
+    sleeveKey = v.key;
+    sleeveEl.innerHTML = sleeveHtml(v);
+    if (v.art === sleeveArt) return;
+    sleeveArt = v.art;
+    sleeveEl.style.removeProperty("--sleeve-a");
+    sleeveEl.style.removeProperty("--sleeve-b");
+    const img = sleeveEl.querySelector<HTMLImageElement>("img");
+    // The wash is painted once per picture from a 12 px sample of it: no blur, no filter.
+    img?.addEventListener("load", () => {
+      const c = document.createElement("canvas");
+      c.width = c.height = 12;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      if (!g) return;
+      g.drawImage(img, 0, 0, 12, 12);
+      const w = washFromPixels(g.getImageData(0, 0, 12, 12).data, 12, 12);
+      sleeveEl.style.setProperty("--sleeve-a", w.a);
+      sleeveEl.style.setProperty("--sleeve-b", w.b);
+    }, { once: true });
+  }
+
   const logEl = root.querySelector<HTMLElement>("#logList")!;
   // Coalesce repaints to one per animation frame: a burst of WS events in a
   // single frame collapses to ONE paint() instead of N full renders.
@@ -699,6 +749,7 @@ export function renderDashboard(root: HTMLElement): void {
     paintLog();
     if (cbOn) paintCb();
     if (hfOn) paintHf();
+    if (apOn) paintSleeve();
   }
 
   // Under the full-screen map layout the Recent log is display:none — skip the
@@ -756,6 +807,7 @@ export function renderDashboard(root: HTMLElement): void {
     // Re-tick at the next minute boundary, not every 5s — the readout has no
     // seconds, so 12 wakeups/min were 11 wasted (+1s guard past the rollover).
     setTimeout(paintClock, 60_000 - (Date.now() % 60_000) + 1000);
+    if (apOn) schedule();   // the Sleeve's "2 m ago"
   }
   paintClock();
 
@@ -817,6 +869,7 @@ export function renderDashboard(root: HTMLElement): void {
     // Mode, mute and break-in can change on these: re-poll status through the
     // lane (a break-in is a retune, so only the alert announces it).
     if (ev.type === "status" || ev.type === "alert" || ev.type === "statusChanged") poller.request("status");
+    if (ev.type === "airplay") poller.request("airplay");
     schedule(); // coalesce: a burst of events in one frame => one paint()
   }).connect();
   paint();

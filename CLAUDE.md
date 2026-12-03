@@ -282,6 +282,10 @@ even with green checks.
   Weather wins: weather mode (break-in or chosen) stops the receiver (`syncAirplay` in `server.ts`).
   AirPlay plays through the same volume and mute as the scanner, raised by `gainDb` (8) while it
   plays (`volumeBoostDb`, applied in `index.ts` releaseSpeaker and `mixerOpts`).
+  The wall's Sleeve (`dashboard/sleeveView.ts`, `.sleeveStage`) covers every stage while a phone plays,
+  with the map paused: cover, title, artist, album, and one line on what the radio last heard. Track
+  info comes from shairport-sync's metadata FIFO (`airplayMeta.ts`, `shairport-metadata.pipe` beside
+  the config). The wash behind the cover is painted once per picture; nothing on it moves.
 - **Engine abstraction.** Everything runs behind the `ScannerEngine` interface
   (`src/backend/engine/`), with three implementations: `WidebandEngine`
   (default; spawns the `kerchunk-dsp` C++ helper), `RtlFmEngine` (sequential

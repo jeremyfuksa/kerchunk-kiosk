@@ -25,6 +25,7 @@ function makeApp() {
     onStop: async () => { calls.push("stop"); },
     status: () => ({ enabled: true, name: "Kerchunk", running: true, playing: false, blocked: false }),
     volumeBoostDb: () => 0,
+    art: () => ({ bytes: Buffer.from([0xff, 0xd8, 0xff, 1]), type: "image/jpeg" }),
   };
   const engine = new FakeEngine();
   const { server } = createServer({
@@ -41,6 +42,9 @@ describe("AirPlay routes and the weather rule", () => {
     expect((await request(server).post("/api/airplay/stop")).status).toBe(200);
     expect(calls).toEqual(["play", "stop"]);
     expect((await request(server).get("/api/airplay")).body).toMatchObject({ enabled: true });
+    const art = await request(server).get("/api/airplay/art?n=1");
+    expect(art.status).toBe(200);
+    expect(art.headers["content-type"]).toBe("image/jpeg");
   });
 
   it("a SAME break-in blocks AirPlay and the revert unblocks it", async () => {
