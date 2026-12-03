@@ -61,4 +61,10 @@ describe("the Sleeve", () => {
     expect(w.a).toMatch(/^hsl\(0 55% 24%\)$/);
     expect(w.b).toMatch(/^hsl\(\d+ 55% 17%\)$/);
   });
+
+  it("takes a busy cover's strongest hue instead of averaging it to grey", () => {
+    // 2x2, all upper-left: blue, blue, red, grey. The mean is a muddy purple-grey; blue wins.
+    const px = new Uint8ClampedArray([40, 120, 220, 255, 40, 120, 220, 255, 220, 40, 40, 255, 128, 128, 128, 255]);
+    expect(washFromPixels(px, 4, 1).a).toMatch(/^hsl\(21\d 55% 24%\)$/);
+  });
 });

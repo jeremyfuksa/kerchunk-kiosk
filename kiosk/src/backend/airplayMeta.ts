@@ -88,6 +88,9 @@ export class TrackState {
       }
       case "ssnc/PICT": {
         const type = sniffImage(i.data);
+        // Phones resend the same cover (seen live: 27 pictures in one session); a repeat would
+        // only make the wall reload it.
+        if (type && this.picture && this.current?.art != null && this.picture.bytes.equals(i.data)) return false;
         this.picture = type ? { bytes: i.data, type } : null;
         const art = type ? ++this.artRev : null;
         this.current = { ...(this.current ?? { title: "", artist: "", album: "" }), art };

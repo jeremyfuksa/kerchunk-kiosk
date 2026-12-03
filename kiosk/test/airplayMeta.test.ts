@@ -42,6 +42,8 @@ describe("TrackState", () => {
     feed(t, item("ssnc", "mdst") + item("core", "minm", "A") + item("ssnc", "mden") + item("ssnc", "PICT", JPEG));
     expect(t.track()?.art).toBe(1);
     expect(t.art()).toEqual({ bytes: JPEG, type: "image/jpeg" });
+    expect(feed(t, item("ssnc", "PICT", JPEG))).toBe(false);   // the same cover again: no reload
+    expect(t.track()?.art).toBe(1);
     feed(t, item("ssnc", "PICT", Buffer.alloc(0)));   // an empty picture = no art
     expect(t.track()?.art).toBeNull();
   });

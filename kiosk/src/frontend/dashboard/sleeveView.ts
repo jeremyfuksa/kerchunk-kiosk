@@ -65,16 +65,28 @@ export function sleeveHtml(v: SleeveView): string {
 }
 
 /** The still wash behind the cover: two deep tones taken from the cover's own colours, the
- *  upper-left and lower-right halves of a small RGBA sample. Painted once per picture. */
+ *  upper-left and lower-right halves of a small RGBA sample. Painted once per picture.
+ *  Each half takes its strongest hue (12 buckets, weighted by how colourful each pixel is), not
+ *  the plain mean: a busy, many-coloured cover averages to grey (seen live 2026-12-02). */
 export function washFromPixels(px: Uint8ClampedArray, w: number, h: number): { a: string; b: string } {
   const half = (upper: boolean): string => {
+    const sums = Array.from({ length: 12 }, () => ({ weight: 0, r: 0, g: 0, b: 0, n: 0 }));
     let r = 0, g = 0, b = 0, n = 0;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       if ((x / w + y / h < 1) !== upper) continue;
       const o = (y * w + x) * 4;
-      r += px[o]!; g += px[o + 1]!; b += px[o + 2]!; n++;
+      const pr = px[o]!, pg = px[o + 1]!, pb = px[o + 2]!;
+      r += pr; g += pg; b += pb; n++;
+      const chroma = (Math.max(pr, pg, pb) - Math.min(pr, pg, pb)) / 255;
+      if (chroma === 0) continue;
+      const s = sums[Math.floor(hsl(pr / 255, pg / 255, pb / 255)[0] / 30) % 12]!;
+      s.weight += chroma; s.r += pr; s.g += pg; s.b += pb; s.n++;
     }
-    return n ? deepen(r / n, g / n, b / n, upper ? 0.24 : 0.17) : "#15191f";
+    if (!n) return "#15191f";
+    const light = upper ? 0.24 : 0.17;
+    const top = sums.reduce((m, s) => (s.weight > m.weight ? s : m));
+    // A nearly grey cover has no hue worth taking: the mean keeps it grey.
+    return top.weight < 0.5 ? deepen(r / n, g / n, b / n, light) : deepen(top.r / top.n, top.g / top.n, top.b / top.n, light);
   };
   return { a: half(true), b: half(false) };
 }
