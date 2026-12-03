@@ -216,8 +216,9 @@ do not "simplify" them away:
   ~12–15 s before capturing.
 - **Previewing wall states:** the wall is a passive display — no mouse or
   keyboard. Drive states server-side (e.g. `POST /api/test/alert
-  {alphaTag}`; `{clear:true}` dismisses) and cycle variants from a script so
-  the operator just watches. The storm card and the corner render the same
+  {alphaTag}`; `{clear:true}` dismisses; `POST /api/test/tx` for hits;
+  `node scripts/preview-radar.mjs front|supercell|clear` for staged weather)
+  and cycle variants from a script so the operator just watches. The storm card and the corner render the same
   with or without a Google Maps key (no key = a centred layout with Recently
   heard).
 

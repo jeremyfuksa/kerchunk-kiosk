@@ -18,7 +18,8 @@ import type { HistoryStore } from "./history.js";
 import { WsHub } from "./ws.js";
 import type { EngineEvent, ScannerEngine, ScanConfig, ScanChannel } from "./engine/ScannerEngine.js";
 import type { AircraftSource } from "./aircraft.js";
-import type { RadarSource } from "./radar/RadarFeed.js";
+import type { RadarScan, RadarSource } from "./radar/RadarFeed.js";
+import { gzipSync } from "node:zlib";
 import type { LightningSource } from "./lightning/LightningFeed.js";
 import { setVolume as amixerVolume, setMuted as amixerMuted, type AmixerOpts } from "./audio.js";
 import { isScannable, isAudible, profileFor } from "./config/banks.js";
@@ -268,6 +269,16 @@ function json(res: ServerResponse, status: number, body: unknown, headers: Recor
 export function createServer(deps: ServerDeps): { server: Server; getConfig: () => Config; bootScanConfig: () => ScanConfig } {
   const { configStore, engine, activityLog, staticDir } = deps;
   let config = configStore.load();
+  // POST /api/test/radar: a staged reflectivity grid served in place of the
+  // live scan until it expires or is cleared.
+  let radarPreview: { scan: RadarScan; timer: ReturnType<typeof setTimeout> } | null = null;
+  const endRadarPreview = (): void => {
+    if (!radarPreview) return;
+    clearTimeout(radarPreview.timer);
+    radarPreview = null;
+    const live = deps.radar?.latest();
+    if (live) deps.wsHub.broadcast({ type: "radar", scanTime: live.scanTime, ts: Date.now() });
+  };
   // Config revision. PUT /api/config replaces the document wholesale, and
   // thirteen other code paths in this file also write it — a discovery
   // arriving, the lookup chain filling in a location, an RF estimate landing.
@@ -1536,14 +1547,44 @@ export function createServer(deps: ServerDeps): { server: Server; getConfig: () 
       });
     }
 
+    // Wall preview driver for weather: serve a caller-built reflectivity grid
+    // (same crop as the live scan; index = (dBZ + 32) * 2, 0 = no echo) in
+    // place of the real scan for holdSeconds, so a staged storm renders through
+    // the real glass shader (scripts/preview-radar.mjs builds them). Expires on
+    // its own; {clear:true} restores the live scan now.
+    if (method === "POST" && path === "/api/test/radar") {
+      if (!deps.radar) return json(res, 404, { error: "radar disabled" });
+      const live = deps.radar.latest();
+      if (!live) return json(res, 503, { error: "no radar scan yet" });
+      const body = await readBody(req).catch(() => undefined);
+      if (body?.clear === true) {
+        endRadarPreview();
+        return json(res, 200, { ok: true });
+      }
+      const bytes = typeof body?.indices === "string" ? new Uint8Array(Buffer.from(body.indices, "base64")) : null;
+      if (!bytes || bytes.length !== live.width * live.height) {
+        return json(res, 400, { error: `indices must be base64 of ${live.width}x${live.height} bytes` });
+      }
+      const holdRaw = Number(body?.holdSeconds);
+      const holdSeconds = Math.min(3600, Math.max(5, Number.isFinite(holdRaw) ? holdRaw : 600));
+      const now = Date.now();
+      const scan = { ...live, scanTime: now, fetchedAt: now, bytes, gz: gzipSync(bytes) };
+      if (radarPreview) clearTimeout(radarPreview.timer);
+      const timer = setTimeout(endRadarPreview, holdSeconds * 1000);
+      timer.unref?.();
+      radarPreview = { scan, timer };
+      deps.wsHub.broadcast({ type: "radar", scanTime: now, ts: now });
+      return json(res, 200, { ok: true, holdSeconds, width: live.width, height: live.height, bounds: live.bounds });
+    }
+
     if (method === "GET" && (path === "/api/radar" || path === "/api/radar/frame")) {
       if (!deps.radar) return json(res, 404, { error: "radar disabled" });
-      const scan = deps.radar.latest();
+      const scan = radarPreview?.scan ?? deps.radar.latest();
       if (!scan) return json(res, 503, { error: "no radar scan yet" });
       if (path === "/api/radar") {
         return json(res, 200, {
           scanTime: scan.scanTime, fetchedAt: scan.fetchedAt, bounds: scan.bounds,
-          width: scan.width, height: scan.height, stale: deps.radar.isStale(),
+          width: scan.width, height: scan.height, stale: radarPreview ? false : deps.radar.isStale(),
         });
       }
       // Geometry rides in the ETag: after a spanDeg/QTH change inside one
@@ -1633,6 +1674,7 @@ export function createServer(deps: ServerDeps): { server: Server; getConfig: () 
   }
 
   // Radar: announce each new scan so pages fetch the frame once per scan.
+  // (While a /api/test/radar preview holds, pages refetch and still get it.)
   if (deps.radar) {
     deps.radar.onScan((scan) => {
       deps.wsHub.broadcast({ type: "radar", scanTime: scan.scanTime, ts: Date.now() });

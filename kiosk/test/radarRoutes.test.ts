@@ -103,4 +103,34 @@ describe("radar routes", () => {
     radar.fire(scanOf(42));
     expect(sent.filter((e) => e.type === "radar")).toEqual([expect.objectContaining({ type: "radar", scanTime: 42 })]);
   });
+
+  it("POST /api/test/radar serves a staged grid in place of the live scan, then {clear} restores it", async () => {
+    const radar = new FakeRadar();
+    radar.scan = scanOf(42);
+    radar.stale = true;
+    const { server, sent } = makeApp(radar);
+    const staged = Buffer.from([0, 200, 200, 0, 150, 90]);
+    const post = await request(server).post("/api/test/radar").send({ indices: staged.toString("base64"), holdSeconds: 60 });
+    expect(post.status).toBe(200);
+    const meta = (await request(server).get("/api/radar")).body;
+    expect(meta.scanTime).toBeGreaterThan(42);
+    expect(meta.stale).toBe(false);
+    expect(meta.bounds).toEqual(radar.scan.bounds);
+    const frame = await request(server).get("/api/radar/frame").buffer(true).parse(binaryParser);
+    expect(maybeGunzip(frame.body as Buffer).equals(staged)).toBe(true);
+    expect(sent.filter((e) => e.type === "radar").at(-1)).toEqual(expect.objectContaining({ scanTime: meta.scanTime }));
+
+    await request(server).post("/api/test/radar").send({ clear: true }).expect(200);
+    expect((await request(server).get("/api/radar")).body.scanTime).toBe(42);
+    expect(sent.filter((e) => e.type === "radar").at(-1)).toEqual(expect.objectContaining({ scanTime: 42 }));
+  });
+
+  it("POST /api/test/radar rejects a grid that doesn't match the live crop", async () => {
+    const radar = new FakeRadar();
+    radar.scan = scanOf(42);
+    const { server } = makeApp(radar);
+    const res = await request(server).post("/api/test/radar").send({ indices: Buffer.from([1, 2, 3]).toString("base64") });
+    expect(res.status).toBe(400);
+    expect((await request(server).get("/api/radar")).body.scanTime).toBe(42);
+  });
 });
