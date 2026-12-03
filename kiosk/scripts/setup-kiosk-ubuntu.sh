@@ -37,7 +37,7 @@ sudo apt-get update
 sudo apt-get install -y \
   rtl-sdr multimon-ng \
   alsa-utils \
-  cage wlrctl curl ca-certificates \
+  cage wlrctl grim ffmpeg curl ca-certificates \
   cmake pkg-config libfftw3-dev nlohmann-json3-dev libasound2-dev librtlsdr-dev
 
 echo "[setup] Ensuring a SYSTEM Node >=24 at /usr/bin/node (NodeSource)..."
@@ -202,12 +202,17 @@ echo "[setup] Installing systemd units (repo-local paths, user kiosk)..."
 sudo cp "$REPO_DIR/systemd/kerchunk-kiosk-ubuntu.service" /etc/systemd/system/kerchunk-kiosk.service
 sudo cp "$REPO_DIR/systemd/kerchunk-display-ubuntu.service" /etc/systemd/system/kerchunk-display.service
 sudo cp "$REPO_DIR/systemd/kerchunk-cursor-park-ubuntu.service" /etc/systemd/system/kerchunk-cursor-park.service
+# Day timelapse of the wall (scripts/timelapse.sh): 30 s captures, nightly mp4.
+sudo cp "$REPO_DIR/systemd/kerchunk-timelapse-ubuntu.service" /etc/systemd/system/kerchunk-timelapse.service
+sudo cp "$REPO_DIR/systemd/kerchunk-timelapse-encode-ubuntu.service" /etc/systemd/system/kerchunk-timelapse-encode.service
+sudo cp "$REPO_DIR/systemd/kerchunk-timelapse-encode-ubuntu.timer" /etc/systemd/system/kerchunk-timelapse-encode.timer
 sudo systemctl daemon-reload
 sudo systemctl enable --now kerchunk-kiosk.service
 # Display units are enabled but NOT started: cage takes over tty1, and the
 # kernel-cmdline change needs a boot anyway. The kiosk owns the screen from
 # the next reboot on.
-sudo systemctl enable kerchunk-display.service kerchunk-cursor-park.service
+sudo systemctl enable kerchunk-display.service kerchunk-cursor-park.service kerchunk-timelapse.service
+sudo systemctl enable --now kerchunk-timelapse-encode.timer
 
 echo "[setup] Verifying the toolchain..."
 [ -x "$REPO_DIR/dist/backend/engine/kerchunk-dsp" ] \

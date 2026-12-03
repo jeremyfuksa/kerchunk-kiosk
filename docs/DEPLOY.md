@@ -198,6 +198,25 @@ Master at 0 dB unmuted, or a leftover Master cut would stack on it. The backend 
 jack every `JACK_POLL_MS` (5 s, `kiosk/src/backend/audio.ts`) and re-applies the
 saved volume/mute when the output moves. An explicit control name disables both.
 
+## Wall timelapse
+
+`kerchunk-timelapse.service` grabs the live wall with `grim` every 30 s into
+`~/timelapse/YYYY-MM-DD/HHMMSS.png` (~0.8 MB, ~0.1 s CPU per frame; grim reads
+cage's composited frame, so the wall never redraws for it). At 00:05
+`kerchunk-timelapse-encode.timer` turns each finished day into
+`~/timelapse/YYYY-MM-DD.mp4` (2 880 frames at 30 fps ≈ 96 s of video, ~5 MB),
+deletes that day's frames, and prunes videos older than 30 days. The encode is
+libx264 on one core (`CPUQuota=100%`, nice 19, ~90 s): unthrottled, ffmpeg
+took ~7 cores and spiked the box from 62 to 86 °C. `Persistent=true` catches
+up on days missed while the box was off.
+
+Knobs go in `~/.config/kerchunk-timelapse.env` (defaults in
+`kiosk/scripts/timelapse.sh`): `TIMELAPSE_INTERVAL_S` (30), `TIMELAPSE_FPS`
+(30), `TIMELAPSE_KEEP_DAYS` (30; 0 = forever), `TIMELAPSE_KEEP_FRAMES` (0),
+`TIMELAPSE_CRF` (24), `TIMELAPSE_THREADS` (1), `TIMELAPSE_DIR`. Restart
+`kerchunk-timelapse` after changing the interval. To get today's video so far:
+`kiosk/scripts/timelapse.sh encode $(date +%F)` (today's frames are kept).
+
 ## Legacy: remote Pi deploy
 
 `kiosk/scripts/deploy.sh` and the `.githooks/post-merge` auto-deploy hook are

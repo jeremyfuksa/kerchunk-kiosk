@@ -1,0 +1,29 @@
+# Day timelapse of the wall, capture half: grim grabs the live wall every
+# TIMELAPSE_INTERVAL_S (30 s) into ~/timelapse/YYYY-MM-DD/. It reads cage's
+# already-composited frame, so the wall never redraws for it (~0.1 s/frame).
+# kerchunk-timelapse-encode.timer turns each finished day into an mp4.
+#
+# Knobs: /home/kiosk/.config/kerchunk-timelapse.env (see scripts/timelapse.sh);
+# restart this unit after changing the interval.
+#
+# Installed by setup-kiosk-ubuntu.sh as /etc/systemd/system/kerchunk-timelapse.service.
+
+[Unit]
+Description=Kerchunk wall timelapse (capture)
+After=kerchunk-display.service
+
+[Service]
+Type=simple
+User=kiosk
+Group=kiosk
+Nice=10
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=WAYLAND_DISPLAY=wayland-0
+Environment=HOME=/home/kiosk
+EnvironmentFile=-/home/kiosk/.config/kerchunk-timelapse.env
+ExecStart=/home/kiosk/kerchunk-kiosk/kiosk/scripts/timelapse.sh capture
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=graphical.target
