@@ -1,0 +1,15 @@
+# Nightly encode of yesterday's wall timelapse. Persistent: a day missed while
+# the box was down is encoded at the next boot (the script catches up on every
+# finished day that still has frames).
+#
+# Installed by setup-kiosk-ubuntu.sh as /etc/systemd/system/kerchunk-timelapse-encode.timer.
+
+[Unit]
+Description=Nightly Kerchunk wall timelapse encode
+
+[Timer]
+OnCalendar=*-*-* 00:05:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

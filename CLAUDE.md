@@ -109,7 +109,7 @@ overlay on the wall.
   `curl -X POST localhost:8080/api/kiosk/reload` to refresh the wall page. A
   reload POST right after a backend restart can race the WS reconnect — wait
   a beat or re-send.
-- **Two services.** `kerchunk-kiosk` is the backend; `kerchunk-display` is the
+- **Two services** (plus `kerchunk-timelapse`, a 30 s wall capture, nightly mp4 into `~/timelapse/`; docs/DEPLOY.md). `kerchunk-kiosk` is the backend; `kerchunk-display` is the
   chromium wall session. If the wall page wedges/goes stale (it can after
   repeated restarts or a thermal spike), `sudo systemctl restart
   kerchunk-display` — don't bounce the backend for a frozen page.

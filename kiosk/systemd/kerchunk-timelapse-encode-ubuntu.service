@@ -1,0 +1,21 @@
+# Day timelapse of the wall, encode half: every finished day's frames become
+# ~/timelapse/YYYY-MM-DD.mp4 (libx264, ~90 s for a day), then the frames are
+# dropped and old videos pruned. Capped to one core: unthrottled, ffmpeg spiked
+# the box from 62 to 86 °C; capped, the peak stays inside the normal swing.
+# Fired nightly by kerchunk-timelapse-encode.timer.
+#
+# Installed by setup-kiosk-ubuntu.sh as /etc/systemd/system/kerchunk-timelapse-encode.service.
+
+[Unit]
+Description=Kerchunk wall timelapse (nightly encode)
+
+[Service]
+Type=oneshot
+User=kiosk
+Group=kiosk
+Nice=19
+IOSchedulingClass=idle
+CPUQuota=100%
+Environment=HOME=/home/kiosk
+EnvironmentFile=-/home/kiosk/.config/kerchunk-timelapse.env
+ExecStart=/home/kiosk/kerchunk-kiosk/kiosk/scripts/timelapse.sh encode
