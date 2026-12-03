@@ -54,17 +54,18 @@ describe("the Sleeve", () => {
     expect(heardAgo(NOW - 3 * 3_600_000, NOW)).toBe("3 h ago");
   });
 
-  it("washes in deep tones of the cover's own colours", () => {
-    // 2x2: red top-left half, blue bottom-right half.
-    const px = new Uint8ClampedArray([255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 0, 0, 255, 255]);
-    const w = washFromPixels(px, 2, 2);
-    expect(w.a).toMatch(/^hsl\(0 55% 24%\)$/);
-    expect(w.b).toMatch(/^hsl\(\d+ 55% 17%\)$/);
+  it("washes between the cover's two strongest colours", () => {
+    // blue, blue, red, grey: blue first, red second.
+    const px = new Uint8ClampedArray([40, 120, 220, 255, 40, 120, 220, 255, 220, 40, 40, 255, 128, 128, 128, 255]);
+    const w = washFromPixels(px, 4, 1);
+    expect(w.a).toMatch(/^hsl\(21\d 60% 30%\)$/);
+    expect(w.b).toBe("hsl(0 60% 20%)");
   });
 
-  it("takes a busy cover's strongest hue instead of averaging it to grey", () => {
-    // 2x2, all upper-left: blue, blue, red, grey. The mean is a muddy purple-grey; blue wins.
-    const px = new Uint8ClampedArray([40, 120, 220, 255, 40, 120, 220, 255, 220, 40, 40, 255, 128, 128, 128, 255]);
-    expect(washFromPixels(px, 4, 1).a).toMatch(/^hsl\(21\d 55% 24%\)$/);
+  it("shows a one-colour cover in two depths, and keeps a grey cover grey", () => {
+    const blue = new Uint8ClampedArray([40, 120, 220, 255, 40, 120, 220, 255]);
+    expect(washFromPixels(blue, 2, 1).b).toMatch(/^hsl\(21\d 60% 13%\)$/);
+    const grey = new Uint8ClampedArray([100, 100, 100, 255, 140, 140, 140, 255]);
+    expect(washFromPixels(grey, 2, 1)).toEqual({ a: "hsl(0 0% 26%)", b: "hsl(0 0% 15%)" });
   });
 });

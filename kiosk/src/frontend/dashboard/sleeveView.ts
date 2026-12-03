@@ -64,37 +64,42 @@ export function sleeveHtml(v: SleeveView): string {
     <div class="kc-sleeve__radio"><i aria-hidden="true">●</i> <span>${esc(v.radio)}</span></div>`;
 }
 
-/** The still wash behind the cover: two deep tones taken from the cover's own colours, the
- *  upper-left and lower-right halves of a small RGBA sample. Painted once per picture.
- *  Each half takes its strongest hue (12 buckets, weighted by how colourful each pixel is), not
- *  the plain mean: a busy, many-coloured cover averages to grey (seen live 2026-12-02). */
+/** The still wash behind the cover: a gradient between the cover's two strongest colours,
+ *  painted once per picture from a small RGBA sample. Averaging pixels turned busy covers grey
+ *  (seen live 2026-12-02), so colours are picked instead: hues go in 12 buckets weighted by how
+ *  colourful each pixel is; a is the heaviest bucket, b the heaviest at least 60 degrees from
+ *  it (or a deeper a when the cover has one colour). A grey cover stays grey. */
 export function washFromPixels(px: Uint8ClampedArray, w: number, h: number): { a: string; b: string } {
-  const half = (upper: boolean): string => {
-    const sums = Array.from({ length: 12 }, () => ({ weight: 0, r: 0, g: 0, b: 0, n: 0 }));
-    let r = 0, g = 0, b = 0, n = 0;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      if ((x / w + y / h < 1) !== upper) continue;
-      const o = (y * w + x) * 4;
-      const pr = px[o]!, pg = px[o + 1]!, pb = px[o + 2]!;
-      r += pr; g += pg; b += pb; n++;
-      const chroma = (Math.max(pr, pg, pb) - Math.min(pr, pg, pb)) / 255;
-      if (chroma === 0) continue;
-      const s = sums[Math.floor(hsl(pr / 255, pg / 255, pb / 255)[0] / 30) % 12]!;
-      s.weight += chroma; s.r += pr; s.g += pg; s.b += pb; s.n++;
-    }
-    if (!n) return "#15191f";
-    const light = upper ? 0.24 : 0.17;
-    const top = sums.reduce((m, s) => (s.weight > m.weight ? s : m));
-    // A nearly grey cover has no hue worth taking: the mean keeps it grey.
-    return top.weight < 0.5 ? deepen(r / n, g / n, b / n, light) : deepen(top.r / top.n, top.g / top.n, top.b / top.n, light);
-  };
-  return { a: half(true), b: half(false) };
+  const buckets = Array.from({ length: 12 }, (_, i) => ({ i, weight: 0, r: 0, g: 0, b: 0, n: 0 }));
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let o = 0; o < w * h * 4; o += 4) {
+    const pr = px[o]!, pg = px[o + 1]!, pb = px[o + 2]!;
+    r += pr; g += pg; b += pb; n++;
+    const chroma = (Math.max(pr, pg, pb) - Math.min(pr, pg, pb)) / 255;
+    if (chroma < 0.08) continue;
+    const k = buckets[Math.floor(hsl(pr / 255, pg / 255, pb / 255)[0] / 30) % 12]!;
+    k.weight += chroma; k.r += pr; k.g += pg; k.b += pb; k.n++;
+  }
+  if (!n) return { a: "#15191f", b: "#15191f" };
+  const ranked = [...buckets].sort((x, y) => y.weight - x.weight);
+  const first = ranked[0]!;
+  // A nearly grey cover has no colour worth taking: keep it grey.
+  if (first.weight < 0.5) return { a: tone(r / n, g / n, b / n, 0.26, 0), b: tone(r / n, g / n, b / n, 0.15, 0) };
+  const apart = (k: { i: number }): boolean => Math.min(Math.abs(k.i - first.i), 12 - Math.abs(k.i - first.i)) >= 2;
+  const second = ranked.find((k) => apart(k) && k.weight >= first.weight * 0.2);
+  const a = tone(first.r / first.n, first.g / first.n, first.b / first.n, 0.3, 0.35);
+  const bb = second
+    ? tone(second.r / second.n, second.g / second.n, second.b / second.n, 0.2, 0.35)
+    : tone(first.r / first.n, first.g / first.n, first.b / first.n, 0.13, 0.35);
+  return { a, b: bb };
 }
 
-/** Keeps the hue, caps the saturation, and sets the lightness: a wash, never a poster. */
-function deepen(r: number, g: number, b: number, light: number): string {
+/** Keeps the hue, holds the saturation between a floor (so the colour shows) and 60% (a wash,
+ *  never a poster), and sets the lightness. */
+function tone(r: number, g: number, b: number, light: number, minSat: number): string {
   const [hue, sat] = hsl(r / 255, g / 255, b / 255);
-  return `hsl(${Math.round(hue)} ${Math.round(Math.min(sat, 0.55) * 100)}% ${Math.round(light * 100)}%)`;
+  const s = minSat === 0 ? Math.min(sat, 0.6) : Math.max(minSat, Math.min(sat, 0.6));
+  return `hsl(${Math.round(hue)} ${Math.round(s * 100)}% ${Math.round(light * 100)}%)`;
 }
 
 function hsl(r: number, g: number, b: number): [number, number] {

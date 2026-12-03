@@ -332,16 +332,14 @@ html[data-page="dashboard"] .kc-space__light[data-cond="poor"] { background: var
 html[data-page="dashboard"] .kc-space__storms { color: var(--kc-coral); }
 
 /* ── The Sleeve: AirPlay's stage (sleeveView.ts, picked from mockups 2026-12-02) ──
-   Over every other stage while a phone plays; the map is paused under it. The wash is two
-   still gradients in tones taken from the cover (--sleeve-a/b, set once per picture): no
-   blur, no filter, nothing that moves. The clock stays where it always is. */
+   Over every other stage while a phone plays; the map is paused under it. The wash is one
+   still gradient between the cover's two strongest colours (--sleeve-a/b, set once per
+   picture): no blur, no filter, nothing that moves. The clock stays where it always is. */
 html[data-page="dashboard"] .kc-sleeve { display: none; }
 html[data-page="dashboard"] .dash.sleeveStage .kc-sleeve {
   display: block; position: absolute; inset: 0; z-index: 2;
   background:
-    radial-gradient(ellipse at 22% 40%, var(--sleeve-a, var(--kc-raised)) 0%, transparent 62%),
-    radial-gradient(ellipse at 80% 92%, var(--sleeve-b, var(--kc-ground)) 0%, transparent 58%),
-    var(--kc-cb-ground);
+    linear-gradient(135deg, var(--sleeve-a, var(--kc-raised)) 0%, var(--sleeve-b, var(--kc-cb-ground)) 100%);
 }
 html[data-page="dashboard"] .dash.sleeveStage .mapBase { visibility: hidden; }
 html[data-page="dashboard"] .dash.sleeveStage .kc-corner,
