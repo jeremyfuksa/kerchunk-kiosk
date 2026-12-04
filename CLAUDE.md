@@ -281,8 +281,10 @@ even with green checks.
   of the backend. Its play hooks call `POST /api/airplay/play|stop`, and the scanner helper closes or
   reopens the card with the `speaker` command (`--speaker-released` at spawn), never a restart.
   Weather wins: weather mode (break-in or chosen) stops the receiver (`syncAirplay` in `server.ts`).
-  AirPlay plays through the same volume and mute as the scanner, raised by `gainDb` (8) while it
-  plays (`volumeBoostDb`, applied in `index.ts` releaseSpeaker and `mixerOpts`).
+  AirPlay plays through the same volume as the scanner, raised by `gainDb` (8) while it
+  plays (`volumeBoostDb`, applied in `index.ts` releaseSpeaker and `mixerOpts`). The scanner's
+  mute is the scanner's only (operator, 2026-12-03): the card is unmuted while the phone plays
+  (`overridesMute`), and `config.audio.muted` goes back on before the scanner reclaims the card.
   The wall's Sleeve (`dashboard/sleeveView.ts`, `.sleeveStage`) covers every stage while a phone plays,
   with the map paused: cover, title, artist, album, and one line on what the radio last heard. Track
   info comes from shairport-sync's metadata FIFO (`airplayMeta.ts`, `shairport-metadata.pipe` beside

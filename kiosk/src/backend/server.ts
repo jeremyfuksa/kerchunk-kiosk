@@ -53,7 +53,7 @@ export interface ServerDeps {
   history?: Pick<HistoryStore, "record" | "release" | "query" | "heardFreqs" | "sites" | "stats" | "deleteAlert" | "clearAlerts">
     & Partial<Pick<HistoryStore, "setRf">>;
   /** AirPlay receiver (airplay.ts). Absent = no AirPlay routes do anything. */
-  airplay?: Pick<AirplayReceiver, "apply" | "setBlocked" | "onPlay" | "onStop" | "status" | "volumeBoostDb" | "art">;
+  airplay?: Pick<AirplayReceiver, "apply" | "setBlocked" | "onPlay" | "onStop" | "status" | "volumeBoostDb" | "overridesMute" | "art">;
   /** Dedicated weather radio engine (Idea 10): its SAME events feed the
    *  same tee as the main engine's. */
   weatherEngine?: ScannerEngine;
@@ -1221,7 +1221,9 @@ export function createServer(deps: ServerDeps): { server: Server; getConfig: () 
       const body = await readBody(req);
       const muted = Boolean(body?.muted);
       config = { ...config, audio: { ...config.audio, muted } };
-      await amixerMuted(muted, mixerOpts());
+      // This is the scanner's mute: while AirPlay plays the card stays unmuted, and
+      // the saved value is applied when the phone hands the card back.
+      await amixerMuted(muted && !deps.airplay?.overridesMute(), mixerOpts());
       saveConfig(config);
       return json(res, 200, { muted: config.audio.muted });
     }

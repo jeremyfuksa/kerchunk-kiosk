@@ -142,6 +142,13 @@ export class AirplayReceiver {
     return this.playing ? this.cfg.gainDb : 0;
   }
 
+  /** The phone is playing: the card stays unmuted whatever the scanner's mute
+   *  says (config.audio.muted is the scanner's), and the saved mute comes back
+   *  when the card returns to the scanner. Settled when releaseSpeaker runs. */
+  overridesMute(): boolean {
+    return this.playing;
+  }
+
   /** Apply config (boot and every config save). Restarts the receiver only when its settings changed. */
   async apply(cfg: AirplayConfig | undefined, sink: string): Promise<void> {
     const next = { ...DEFAULT_CONFIG, ...cfg };

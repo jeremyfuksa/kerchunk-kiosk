@@ -98,6 +98,24 @@ describe("AirplayReceiver", () => {
     expect(spawns).toHaveLength(2);
   });
 
+  it("overrides the scanner's mute only while the phone plays, as releaseSpeaker sees it", async () => {
+    dir = mkdtempSync(join(tmpdir(), "airplay-"));
+    const seen: boolean[] = [];
+    const rx: AirplayReceiver = new AirplayReceiver({
+      port: 8080, confDir: dir, log: () => {}, openMetadata: () => null,
+      releaseSpeaker: async () => { seen.push(rx.overridesMute()); },
+      spawn: () => new FakeChild() as unknown as ChildProcess,
+    });
+    await rx.apply(ON, SINK);
+    expect(rx.overridesMute()).toBe(false);
+    await rx.onPlay();
+    await rx.onStop();
+    await rx.onPlay();
+    await rx.setBlocked(true);   // weather takes the card back mid-song
+    expect(seen).toEqual([true, false, true, false]);
+    expect(rx.overridesMute()).toBe(false);
+  });
+
   it("carries gainDb only while the phone plays, and drops it when weather takes the card", async () => {
     const { rx, boost } = make();
     await rx.apply(ON, SINK);

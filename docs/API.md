@@ -126,7 +126,7 @@ these appear under `GET /api/config`):
 | POST | `/api/monitor` | Park on one frequency: `{ freq, mode?, alphaTag? }` (`mode`: `fm`, `nfm`, `am`, `lsb`, `usb`) → monitor mode. |
 | POST | `/api/monitor/stop` | Back to scanning. |
 | POST | `/api/audio/volume` | `{ percent: 0–100 }` → amixer + persisted config. |
-| POST | `/api/audio/mute` | `{ muted: boolean }`. |
+| POST | `/api/audio/mute` | `{ muted: boolean }`. The scanner's mute: saved always, but while AirPlay plays the card stays unmuted and the saved value applies when the phone stops. |
 | GET | `/api/airplay` | AirPlay receiver state: `{ enabled, name, running, playing, blocked, track }` (`blocked` = weather mode has the speaker; `track` = `{ title, artist, album, art }` from the phone while it plays, else null; `art` numbers the cover, null = none). The WS event `{ type: "airplay" }` says it changed. 404 when the engine can't share the card (fake or rtl_fm engine). Settings: `config.airplay` via `PUT /api/config`. |
 | GET | `/api/airplay/art` | The current cover art (JPEG or PNG) while a phone plays; 404 otherwise. `?n=` (= `track.art`) only busts caches. |
 | POST | `/api/airplay/play` / `/api/airplay/stop` | shairport-sync's play hooks, **loopback only** (403 otherwise). `play` answers once the scanner helper has closed the sound card (409 in weather mode); `stop` hands the card back. |

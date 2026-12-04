@@ -342,11 +342,14 @@ const airplay = speakerEngine
     onChange: () => wsHub.broadcast({ type: "airplay", ts: Date.now() }),
     // AirPlay's gain (config.airplay.gainDb) rides on the card's volume control only while the
     // phone has the card: raised after the scanner lets go, dropped before it takes the card back.
+    // The scanner's mute doesn't apply to the phone: unmuted while it plays, and the saved mute
+    // is back on before the scanner has the card again.
     releaseSpeaker: async (released) => {
       const a = getConfig().audio;
-      const level = () => setVolume(a.volume, { card: a.mixerCard, control: a.mixerControl, boostDb: airplay?.volumeBoostDb() ?? 0 });
-      if (released) { await speakerEngine.setSpeakerReleased(true); await level(); }
-      else { await level(); await speakerEngine.setSpeakerReleased(false); }
+      const opts = { card: a.mixerCard, control: a.mixerControl };
+      const level = () => setVolume(a.volume, { ...opts, boostDb: airplay?.volumeBoostDb() ?? 0 });
+      if (released) { await speakerEngine.setSpeakerReleased(true); await level(); await setMuted(false, opts); }
+      else { await level(); await setMuted(a.muted, opts); await speakerEngine.setSpeakerReleased(false); }
     },
   })
   : undefined;
@@ -445,7 +448,7 @@ server.listen(PORT, () => {
     const a = getConfig().audio;
     console.error(`[audio] output moved to ${control}: re-applying volume ${a.volume}${a.muted ? " (muted)" : ""}`);
     void setVolume(a.volume, { card: a.mixerCard, control, boostDb: airplay?.volumeBoostDb() ?? 0 })
-      .then(() => setMuted(a.muted, { card: a.mixerCard, control }));
+      .then(() => setMuted(a.muted && !airplay?.overridesMute(), { card: a.mixerCard, control }));
   });
 });
 
