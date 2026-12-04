@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import request from "supertest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,12 +9,20 @@ import { ActivityLog } from "../src/backend/activityLog.js";
 import { WsHub } from "../src/backend/ws.js";
 import { FakeEngine } from "../src/backend/engine/FakeEngine.js";
 
+// The hardware mixer, recorded instead of run.
+const mixer = vi.hoisted(() => ({ muted: [] as boolean[] }));
+vi.mock("../src/backend/audio.js", async (orig) => ({
+  ...(await orig<typeof import("../src/backend/audio.js")>()),
+  setMuted: async (m: boolean) => { mixer.muted.push(m); },
+  setVolume: async () => {},
+}));
+
 const TOR = "EAS: ZCZC-WXR-TOR-029047+0030-1561800-KEAX/NWS-";
 
 let dir: string;
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-function makeApp() {
+function makeApp(opts: { playing?: boolean } = {}) {
   dir = mkdtempSync(join(tmpdir(), "ksrv-airplay-"));
   const blocked: boolean[] = [];
   const calls: string[] = [];
@@ -23,8 +31,9 @@ function makeApp() {
     setBlocked: async (b: boolean) => { blocked.push(b); },
     onPlay: async () => { calls.push("play"); return true; },
     onStop: async () => { calls.push("stop"); },
-    status: () => ({ enabled: true, name: "Kerchunk", running: true, playing: false, blocked: false }),
+    status: () => ({ enabled: true, name: "Kerchunk", running: true, playing: opts.playing ?? false, blocked: false }),
     volumeBoostDb: () => 0,
+    overridesMute: () => opts.playing ?? false,
     art: () => ({ bytes: Buffer.from([0xff, 0xd8, 0xff, 1]), type: "image/jpeg" }),
   };
   const engine = new FakeEngine();
@@ -36,6 +45,21 @@ function makeApp() {
 }
 
 describe("AirPlay routes and the weather rule", () => {
+  it("the scanner's mute saves but leaves the card unmuted while AirPlay plays", async () => {
+    mixer.muted.length = 0;
+    const { server } = makeApp({ playing: true });
+    expect((await request(server).post("/api/audio/mute").send({ muted: true })).body).toEqual({ muted: true });
+    expect((await request(server).get("/api/config")).body.audio.muted).toBe(true);
+    expect(mixer.muted).toEqual([false]);
+  });
+
+  it("the scanner's mute reaches the card when AirPlay isn't playing", async () => {
+    mixer.muted.length = 0;
+    const { server } = makeApp();
+    await request(server).post("/api/audio/mute").send({ muted: true });
+    expect(mixer.muted).toEqual([true]);
+  });
+
   it("the play and stop hooks reach the receiver", async () => {
     const { server, calls } = makeApp();
     expect((await request(server).post("/api/airplay/play")).status).toBe(200);
