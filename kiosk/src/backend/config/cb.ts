@@ -39,6 +39,7 @@ export interface CbChannelOpts {
   modes?: Readonly<Record<string, CbMode>>;
   ssbOpenDb?: number;
   ssbHangMs?: number;
+  amCarrierHold?: boolean;
 }
 
 /** Default set: as many channels as one helper window holds (the grouping cap
@@ -72,7 +73,9 @@ export function cbLabel(n: number, names: Readonly<Record<string, string>> = CB_
 /** The CB-mode channel set: AM, or the mode from `opts.modes`. Always
  *  audible: picking CB mode is deliberate listening, so the family speaker gate
  *  doesn't apply. No location — CB hits land in history but never on the map.
- *  LSB channels carry the SSB squelch (hang, optional open threshold). */
+ *  LSB channels carry the SSB squelch (hang, optional open threshold). AM channels
+ *  hold on the carrier: weak AM swings across the quieting line, which chopped the
+ *  speaker about three times a second (docs/bench/2026-11-hf-proofs.md). */
 export function cbChannels(
   numbers: readonly number[] = CB_ALL,
   names: Readonly<Record<string, string>> = CB_NAMES_DEFAULT,
@@ -89,7 +92,7 @@ export function cbChannels(
       ...(mode === "lsb" ? {
         hangMs: opts.ssbHangMs ?? CB_SSB_HANG_MS,
         ...(opts.ssbOpenDb !== undefined ? { openAboveFloorDb: opts.ssbOpenDb } : {}),
-      } : {}),
+      } : opts.amCarrierHold !== false ? { carrierHold: true } : {}),
     });
   }
   return out;

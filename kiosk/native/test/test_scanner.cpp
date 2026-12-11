@@ -846,6 +846,69 @@ TEST(scanner_brief_quieting_fade_does_not_close) {
   CHECK(m.s.gate() > 0);
 }
 
+// Weak AM (CB on skip) swings across the quieting line about three times a second with a steady
+// carrier (docs/bench/2026-11-hf-proofs.md). A carrier-hold lane stays on the speaker through that.
+TEST(scanner_carrier_hold_ignores_lost_quieting_once_open) {
+  kc::Scanner::Params p; p.hang_ms = 500;
+  Sim m(p);
+  auto c = ch("cb"); c.mode = "am"; c.carrier_hold = true;
+  m.s.tune(27e6, {c}, false);
+  m.run(0.8);
+  m.set(0, KEYED, true);
+  m.run(0.5);
+  CHECK(m.of("open").size() == 1);
+  m.set(0, KEYED, false);                         // carrier stays, quieting gone
+  m.run(0.1);
+  CHECK(m.s.gate() > 0);
+  m.run(2.0);                                     // well past the hang
+  CHECK(m.s.gate() > 0);
+  CHECK(m.of("close").empty());
+}
+
+TEST(scanner_carrier_hold_still_needs_quieting_to_open) {
+  Sim m;
+  auto c = ch("cb"); c.mode = "am"; c.carrier_hold = true;
+  m.s.tune(27e6, {c}, false);
+  m.run(0.8);
+  m.set(0, KEYED, false);
+  m.run(1.0);
+  CHECK(m.of("open").empty());
+  CHECK(m.s.gate() == 0.0f);
+}
+
+TEST(scanner_carrier_hold_mutes_and_closes_on_carrier_drop) {
+  kc::Scanner::Params p; p.hang_ms = 500;
+  Sim m(p);
+  auto c = ch("cb"); c.mode = "am"; c.carrier_hold = true;
+  m.s.tune(27e6, {c}, false);
+  m.run(0.8);
+  m.set(0, KEYED, true);
+  m.run(0.5);
+  m.set(0, FLOOR, false);
+  m.run(0.1);
+  CHECK(m.s.gate() == 0.0f);
+  CHECK(m.of("close").empty());
+  m.run(0.6);
+  CHECK(m.of("close").size() == 1);
+}
+
+// Air band shares the AM path but not this: it has about 28 dB of quieting to spare.
+TEST(scanner_am_lane_without_carrier_hold_still_mutes_on_lost_quieting) {
+  kc::Scanner::Params p; p.hang_ms = 500;
+  Sim m(p);
+  auto c = ch("air"); c.mode = "am";
+  m.s.tune(120e6, {c}, false);
+  m.run(0.8);
+  m.set(0, KEYED, true);
+  m.run(0.5);
+  CHECK(m.of("open").size() == 1);
+  m.set(0, KEYED, false);
+  m.run(0.1);
+  CHECK(m.s.gate() == 0.0f);
+  m.run(0.6);
+  CHECK(m.of("close").size() == 1);
+}
+
 TEST(scanner_cc_lane_in_airband_demodulates_am) {
   Sim m;
   m.s.tune(146e6, {ch("a")}, false);

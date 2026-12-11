@@ -1523,6 +1523,17 @@ describe("SpyServer source", () => {
   const rtlCfg = (over: Partial<ScanConfig> = {}) => cfg([VHF_A], { gain: 30, lanesPerGroup: 32, ...over });
   const isLoud = (e: EngineEvent) => e.type === "warmup" || (e.type === "status" && e.state === "stopped");
 
+  it("a CB AM lane's carrierHold reaches the helper's tune; an LSB lane sends none", async () => {
+    const tunes = tmpFile("tunes");
+    const { engine } = makeEngine({ FAKE_WB_TUNES_FILE: tunes });
+    await engine.start(spyCfg({ channels: cbChannels([19, 38]) }));
+    await waitFor(() => lines(tunes).length >= 1, 1000);
+    await engine.stop();
+    const sent = JSON.parse(lines(tunes)[0]!).channels as { id: string; carrierHold?: boolean }[];
+    expect(sent.find((c) => c.id === "cb_19")?.carrierHold).toBe(true);
+    expect(sent.find((c) => c.id === "cb_38")).not.toHaveProperty("carrierHold");
+  });
+
   it("helper args over SpyServer have no RTL selector, rate, gain or ppm", async () => {
     const args = tmpFile("args");
     const { engine } = makeEngine({ FAKE_WB_ARGS_FILE: args }, { rtlSerial: "KIOSK01", ppm: 3 });

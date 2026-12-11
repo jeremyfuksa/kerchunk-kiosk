@@ -74,6 +74,15 @@ describe("CB channel table", () => {
     expect(cbChannels([38], undefined, { modes: {} })[0]).toMatchObject({ mode: "am" });   // explicit map replaces the default
   });
 
+  it("CB AM lanes hold on the carrier unless config.cb.amCarrierHold is off; LSB lanes don't need it", () => {
+    expect(cbChannels([19])[0]).toMatchObject({ mode: "am", carrierHold: true });
+    expect(cbChannels([38])[0]).not.toHaveProperty("carrierHold");
+    expect(cbChannels([19], undefined, { amCarrierHold: false })[0]).not.toHaveProperty("carrierHold");
+    const base = defaultConfig();
+    expect(configSchema.parse({ ...base, cb: { amCarrierHold: false } }).cb?.amCarrierHold).toBe(false);
+    expect(configSchema.safeParse({ ...base, cb: { amCarrierHold: "no" } }).success).toBe(false);
+  });
+
   it("config.cb SSB knobs and radios[].ppm validate", () => {
     const base = defaultConfig();
     const ok = (v: unknown) => configSchema.safeParse(v).success;
