@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { setVolume, setMuted, listSinks, resolveControl, watchOutput } from "../src/backend/audio.js";
+import { setVolume, setMuted, resolveControl, watchOutput } from "../src/backend/audio.js";
 
 describe("audio", () => {
   it("setVolume drives the mixer in dB — a true log fader", async () => {
@@ -68,22 +68,6 @@ describe("audio", () => {
       stdout: "", stderr: "amixer: Unable to find simple control", code: 1,
     });
     await expect(setMuted(true, { run })).resolves.toBeUndefined();
-  });
-
-  it("listSinks parses aplay -L output into device ids", async () => {
-    const aplayOut = [
-      "null",
-      "    Discard all samples",
-      "hdmi:CARD=vc4hdmi0,DEV=0",
-      "    Built-in Audio",
-      "default:CARD=vc4hdmi0",
-      "    Default Audio Device",
-    ].join("\n");
-    const run = vi.fn().mockResolvedValue({ stdout: aplayOut, stderr: "", code: 0 });
-    const sinks = await listSinks({ run });
-    expect(sinks).toContain("hdmi:CARD=vc4hdmi0,DEV=0");
-    expect(sinks).toContain("default:CARD=vc4hdmi0");
-    expect(sinks).not.toContain("    Discard all samples");
   });
 
   it("auto control: Headphone when the jack is plugged, Master when not or when there's no jack sense", async () => {

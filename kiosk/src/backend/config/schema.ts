@@ -161,14 +161,6 @@ export const configSchema = z.object({
       everyMs: z.number().int().min(1000).max(60_000).optional(),
       lookMs: z.number().int().min(300).max(5000).optional(),
     }).optional(),
-    // DEPRECATED (spec 2026-10-13 silent chatter): visual hold is retired —
-    // silent traffic takes no scan time. Still parsed so older configs load;
-    // ignored everywhere.
-    visualHold: z.object({
-      enabled: z.boolean().optional(),
-      maxMs: z.number().int().min(1000).max(180_000).optional(),
-      creditDwell: z.boolean().optional(),
-    }).optional(),
     // Ceiling on ONE continuous hold-through (default 180 s). A lane that
     // reads open past this is treated as stuck and abandoned so it can't park
     // the scanner. Applied at engine construction — changing it needs a
@@ -383,7 +375,7 @@ export const configSchema = z.object({
     // file per 20 s, the whole hemisphere every time (~1–2.5 GB/day). Read at
     // boot like radar.*: changing it needs a kerchunk-kiosk restart.
     lightning: z.object({
-      enabled: z.boolean().default(true),
+      enabled: z.boolean().default(false),   // off: nothing draws it yet
       satellite: z.enum(["goes19", "goes18", "goes16"]).default("goes19"),   // bucket noaa-<satellite>
       pollMs: z.number().int().min(10_000).max(120_000).default(20_000),
       bufferMs: z.number().int().min(60_000).max(1_800_000).default(300_000),  // served by /api/lightning

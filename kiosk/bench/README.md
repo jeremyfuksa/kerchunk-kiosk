@@ -7,7 +7,7 @@ the whole stack on a Pi 4 with a real dongle and display. Run these in order.
 - Pi 4, Raspberry Pi OS, HD display on micro-HDMI (audio-capable).
 - RTL-SDR dongle + antenna.
 - At least one active local repeater you can key up (or wait for traffic).
-- Ran `scripts/setup-kiosk.sh`, rebooted once.
+- Ran `scripts/setup-kiosk-pi.sh`, rebooted once.
 
 ## B1 — Dongle detected
 Run: `rtl_test -t`

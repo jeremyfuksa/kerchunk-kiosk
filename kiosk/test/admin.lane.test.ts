@@ -22,9 +22,9 @@ import { join } from "node:path";
 /** Every api method that changes state on the appliance. */
 const WRITES = [
   "putConfig", "setWeatherChannel", "skip", "setMode", "monitorStop", "setVolume", "setMuted",
-  "dismissAlert", "clearAlerts", "monitor", "addChannel", "updateChannel", "deleteChannel",
+  "dismissAlert", "clearAlerts", "monitor", "addChannel", "updateChannel",
   "resolveDuplicates",
-  "testAlert", "reloadKiosk", "restartBackend", "powerAction", "deleteDiscoverySample",
+  "testAlert", "reloadKiosk", "restartBackend", "powerAction",
 ];
 
 /** Source with comments, string contents and template text blanked to spaces

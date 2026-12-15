@@ -1003,20 +1003,6 @@ describe("review fixes: engine lifecycle", () => {
     expect(res.status).toBe(400);
   });
 
-  it("scan.visualHold is accepted (deprecated) and ignored — no restart, no scheduling push", async () => {
-    const { server, engine } = makeApp();
-    let starts = 0;
-    const realStart = engine.start.bind(engine);
-    engine.start = async (sc) => { starts++; return realStart(sc); };
-    const cfg = (await request(server).get("/api/config")).body;
-    cfg.scan.visualHold = { maxMs: 8000 };
-    const res = await request(server).put("/api/config").send(cfg);
-    expect(res.status).toBe(200);
-    expect(starts).toBe(0);
-    const updates = (engine as { schedulingUpdates?: Array<Record<string, unknown>> }).schedulingUpdates ?? [];
-    expect(updates).toHaveLength(0);
-  });
-
   it("display.glass palette knobs default and validate", async () => {
     const { server } = makeApp();
     const cfg = (await request(server).get("/api/config")).body;
