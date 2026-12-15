@@ -217,6 +217,32 @@ Knobs go in `~/.config/kerchunk-timelapse.env` (defaults in
 `kerchunk-timelapse` after changing the interval. To get today's video so far:
 `kiosk/scripts/timelapse.sh encode $(date +%F)` (today's frames are kept).
 
+## Display-only client (the wall on another machine, #379)
+
+When the backend runs elsewhere (e.g. `kiosk.local`), any Ubuntu laptop on the
+TV can be the wall. From a clone on that laptop:
+
+```sh
+sudo bash kiosk/scripts/setup-display-client.sh
+sudo systemctl restart kerchunk-display   # or reboot
+```
+
+It installs cage + snap Chromium as `kerchunk-display.service`, with the runtime
+scripts in `/usr/local/lib/kerchunk-display/` (the clone can be deleted
+afterwards). Chromium starts only once the backend answers (2xx/3xx); until then
+the journal logs `[wait-for-url] waiting for <url>` and the screen stays dark.
+
+**Knobs:** `/etc/default/kerchunk-display`
+- `KIOSK_URL` — the page shown (default `http://kiosk.local:8080/dashboard`)
+- `KIOSK_WAIT_INTERVAL` — seconds between readiness probes (default 2)
+
+Edit, then `sudo systemctl restart kerchunk-display`. The setup script never
+overwrites an existing knob file.
+
+Known gap: `WallWatchdog` restarts only a *local* `kerchunk-display`, so a page
+that crashes while Chromium stays up is not recovered on a client (#379).
+Killing or crashing Chromium itself is recovered by `Restart=always`.
+
 ## Legacy: remote Pi deploy
 
 `kiosk/scripts/deploy.sh` and the `.githooks/post-merge` auto-deploy hook are

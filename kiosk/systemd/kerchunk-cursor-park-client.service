@@ -1,0 +1,23 @@
+# Display-only client variant of kerchunk-cursor-park-ubuntu.service: same
+# job (park the pointer off-screen, cage has no hide-cursor flag), but runs
+# the installed copy of park-cursor.sh, not one inside a repo checkout.
+#
+# Installed by setup-display-client.sh as
+# /etc/systemd/system/kerchunk-cursor-park.service.
+
+[Unit]
+Description=Park the kiosk cursor off-screen (cage has no hide-cursor flag)
+After=kerchunk-display.service
+PartOf=kerchunk-display.service
+
+[Service]
+Type=oneshot
+User=kiosk
+Group=kiosk
+SupplementaryGroups=video render input
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=WAYLAND_DISPLAY=wayland-0
+ExecStart=/usr/local/lib/kerchunk-display/park-cursor.sh
+
+[Install]
+WantedBy=graphical.target

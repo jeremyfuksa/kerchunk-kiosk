@@ -1,0 +1,9 @@
+# /etc/default/kerchunk-display — knobs for the display-only client
+# (kerchunk-display.service). After editing:
+#   sudo systemctl restart kerchunk-display
+#
+# The page to show. Default (built into the unit): the backend on kiosk.local.
+#KIOSK_URL=http://kiosk.local:8080/dashboard
+
+# Seconds between readiness probes while the backend is unreachable.
+KIOSK_WAIT_INTERVAL=2
