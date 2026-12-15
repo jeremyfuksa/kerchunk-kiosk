@@ -58,7 +58,12 @@ sudo update-grub 2>&1 | tail -1
 
 echo "[display-client] Disabling the display manager (cage owns seat0/tty1)..."
 if [ -e /etc/systemd/system/display-manager.service ]; then
-  sudo systemctl disable "$(basename "$(readlink -f /etc/systemd/system/display-manager.service)")"
+  dm="$(basename "$(readlink -f /etc/systemd/system/display-manager.service)")"
+  # Only when actually enabled: a masked/static DM (already done) makes
+  # `systemctl disable` print a page of noise on every re-run.
+  if [ "$(systemctl is-enabled "$dm" 2>/dev/null || true)" = enabled ]; then
+    sudo systemctl disable "$dm"
+  fi
 fi
 
 echo "[display-client] Units..."
