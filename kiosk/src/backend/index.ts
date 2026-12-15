@@ -292,8 +292,9 @@ const radar = config.display && radarCfg?.enabled
     })
   : undefined;
 
-// GOES-19 GLM lightning for the Weather Glass blooms (spec 2026-10-13). On by
-// default with a QTH; display.lightning.enabled=false opts out. The poll
+// GOES-19 GLM lightning for the Weather Glass blooms (spec 2026-10-13). Off by
+// default: nothing draws it yet, and it downloads ~1-2.5 GB/day. Turn it on with
+// display.lightning.enabled=true. The poll
 // window follows the wall's replay delay so boot fills it and nothing older.
 const lightningCfg = config.display?.lightning;
 const lightning = config.display && lightningCfg?.enabled

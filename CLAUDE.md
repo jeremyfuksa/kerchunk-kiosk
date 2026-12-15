@@ -150,7 +150,7 @@ overlay on the wall.
   and `priorityRevisit`. Speaker gate: `config.audio.audibleFamilies`
   (default air/rail/marine/ham/gmrs; weather always) — every other family is
   SILENT: lane + history + map, never the speaker, never scan time (no hold,
-  no dwell re-arm; `scan.visualHold` is retired and ignored). Close Call hits
+  no dwell re-arm). Close Call hits
   follow it through the tune's `ccAudibleHz` ranges. Audible holds keep
   `maxHoldMs`.
 - **ALSA is addressed by name** (`plughw:CARD=PCH,DEV=0`) — card indices swap

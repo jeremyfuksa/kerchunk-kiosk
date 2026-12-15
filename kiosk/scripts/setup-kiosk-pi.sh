@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
 # Provision THIS Raspberry Pi (Debian 13 / RPi OS, Pi 4) as a Kerchunk Kiosk.
-# Adapted from setup-kiosk.sh for this specific host:
+# Notes:
 #   - installs a SYSTEM Node at /usr/bin/node (NodeSource v20) so the systemd
 #     service does not depend on a per-user mise/nvm install;
-#   - uses the `chromium` package (not `chromium-browser`);
+#   - uses the `chromium` package;
 #   - seeds config pointing at the connected HDMI (ALSA card 1, vc4hdmi1).
 #
 # Run as a user with sudo, from the repo. Idempotent where practical.

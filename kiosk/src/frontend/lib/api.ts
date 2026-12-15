@@ -87,7 +87,6 @@ export const api = {
   getChannels: () => fetch("/api/channels").then(j<Channel[]>),
   addChannel: (c: Omit<Channel, "id">) =>
     fetch("/api/channels", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(c) }).then(j<Channel>),
-  deleteChannel: (id: string) => fetch(`/api/channels/${id}`, { method: "DELETE" }),
   getDuplicates: () => fetch("/api/channels/duplicates").then(j<DuplicateSet[]>),
   resolveDuplicates: () =>
     fetch("/api/channels/duplicates/resolve", { method: "POST" }).then(j<{ removed: number; setsResolved: number }>),
@@ -108,8 +107,6 @@ export const api = {
   getDiscoverySamples: () =>
     fetch("/api/discoveries/samples")
       .then(j<Record<string, { bytes: number; seconds: number; ts: number }>>),
-  deleteDiscoverySample: (id: string) =>
-    fetch(`/api/discoveries/${encodeURIComponent(id)}/sample`, { method: "DELETE" }),
   getWeatherChannel: () => fetch("/api/weather-channel").then(j<{ weatherChannel: Channel | null }>),
   setWeatherChannel: (c: Omit<Channel, "id">) =>
     fetch("/api/weather-channel", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(c) }).then(j<{ weatherChannel: Channel }>),

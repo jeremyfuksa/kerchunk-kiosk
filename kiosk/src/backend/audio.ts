@@ -144,9 +144,3 @@ export async function setMuted(muted: boolean, opts: AmixerOpts = {}): Promise<v
     /* spawn/runner failure -> no-op */
   }
 }
-
-export async function listSinks(opts: { run?: Runner } = {}): Promise<string[]> {
-  const run = opts.run ?? defaultRun;
-  const { stdout } = await run("aplay", ["-L"]);
-  return stdout.split("\n").filter((l) => l.length > 0 && !/^\s/.test(l));
-}

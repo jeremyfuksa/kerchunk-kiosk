@@ -612,7 +612,7 @@ describe("display.lightning (spec 2026-10-13 glass lightning)", () => {
   const base = () => ({ ...defaultConfig(), display: { weatherLat: 39.1, weatherLon: -94.58 } });
   it("fills the feed defaults", () => {
     expect(configSchema.parse(base()).display!.lightning).toEqual({
-      enabled: true, satellite: "goes19", pollMs: 20_000, bufferMs: 300_000, staleMs: 180_000,
+      enabled: false, satellite: "goes19", pollMs: 20_000, bufferMs: 300_000, staleMs: 180_000,
       fetchTimeoutMs: 30_000, maxCatchupFiles: 6, spanDeg: { w: 4, h: 3 },
     });
   });

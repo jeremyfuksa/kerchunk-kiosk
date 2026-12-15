@@ -1,6 +1,6 @@
 # kiosk/systemd/kerchunk-display-pi.service
 #
-# Pi-specific display unit (adapted from kerchunk-display.service). Runs the
+# Pi-specific display unit. Runs the
 # dashboard fullscreen via cage (Wayland kiosk compositor) + Chromium on the
 # attached HDMI. Unlike the portable unit, this one is hardened to actually
 # acquire the screen as a system service on this Pi:

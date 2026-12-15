@@ -112,7 +112,6 @@ these appear under `GET /api/config`):
   unlocated hits glow at a stable invented spot per frequency (glass only).
 - `display.glass.liveSparkStepMs` — `750` by default; `0` = off, otherwise
   250–6000. Embers redraw only while a transmission is on the air.
-- `scan.visualHold` — retired; still parsed, ignored.
 - Close Call hits carry `ccAudibleHz` on the tune: inclusive Hz ranges of
   audible families. If the field is absent, every Close Call hit is audible.
 
