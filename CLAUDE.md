@@ -353,6 +353,22 @@ even with green checks.
 
 ## Product direction
 
+- **Agreed direction, not built yet (2026-12-15).** Two tracks, in this order:
+  1. **Move the backend to a Raspberry Pi 4** with no behaviour change (#372).
+     The wall becomes a browser on the TV's own machine.
+  2. **The home view** (#383): one silent picture of all radio activity, with
+     today's modes becoming places to listen. Read
+     [`docs/superpowers/specs/2026-12-15-home-view-design.md`](docs/superpowers/specs/2026-12-15-home-view-design.md)
+     before touching scanning, the wall, modes or AirPlay. It records what was
+     rejected and why.
+
+  Don't mix the two in one PR. If something sounds or looks wrong, it has to be
+  clear which change did it. Until the move lands, the rest of this file (one
+  MacBook running everything) is still how it works.
+- **The look of home is the operator's to pick**, on the TV, from prototypes
+  that replay real recorded days (#388). Never choose it for them, and never
+  judge one on invented data.
+- **Recorded data stays out of this repo.** It is public.
 - **Backlog and design decisions live in [`docs/ROADMAP.md`](docs/ROADMAP.md)**
   — the single source of truth for what to build; specs in
   `docs/superpowers/specs/`. Consult it before proposing anything.

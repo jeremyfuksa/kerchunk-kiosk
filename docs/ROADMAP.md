@@ -1,5 +1,21 @@
 # Kerchunk Kiosk — Roadmap of Ideas
 
+> **START HERE (2026-12-15).** Everything below predates a change of direction.
+> The wall is now mostly muted ambient art with AirPlay over it, so the plan is:
+>
+> 1. **Save real days** before history ages out: #384
+> 2. **Move the backend to a Raspberry Pi 4**, behaviour unchanged: #372
+> 3. **Small pieces that stand alone:** the AirPlay credit (#391), even looks
+>    (#385), the latch tracker (#386)
+> 4. **Choose the look of home** on real days: #388. It can run beside 2 and 3
+> 5. **Build home** (#389) and its controls (#390)
+> 6. **Add the Airspy to home** (#387), then clean up (#392)
+>
+> Spec and reasons: [`2026-12-15-home-view-design.md`](superpowers/specs/2026-12-15-home-view-design.md).
+> Suggested priority for other open ideas, not yet confirmed by the operator:
+> BrandMeister (#329) and pirate radio (#335) add something to see. Trunking,
+> P25 and DMR voice (#320, #321, #322) mostly add audio, so they wait.
+
 > Status: brainstorm / idea backlog (2026-06-04). Nothing here is committed
 > scope. This captures the directions the operator wants to explore on top of
 > the shipped v1.0 appliance — four headline ideas (banks, live map, artistic
