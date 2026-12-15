@@ -9,9 +9,9 @@ web
 ## Users
 
 **One person — the author, who built it and lives with it.** Both surfaces
-serve that same person; there is no second audience. Confirmed: the kiosk is in
-the author's **office**, not a shared or public space, and nobody else
-configures or triages.
+serve that same person; there is no second audience. The kiosk began in
+the author's office and now shows on a large TV. Nobody else configures or
+triages.
 
 The relationship is closer to owning a piece than operating a tool. The kiosk
 is on most of the time and mostly *watched* rather than used; the admin is
@@ -28,6 +28,18 @@ The operator reads the product at two distances, and both are primary:
   standing next to the radio, and from a laptop on the bench.
 
 ## Product Purpose
+
+**Where it stands (2026-12-15).** The wall is almost always muted, and the
+visual is king. AirPlay is arguably its more important use now. So the
+direction is:
+
+- **Home** is the default view: one silent picture of all radio activity, with
+  AirPlay playing over it.
+- **Listening** is a place you go. The Kansas City map, the CB Horizon and the
+  shortwave Atlas become the three listening views.
+
+Home is not built, and its look is undecided. Spec: [`docs/superpowers/specs/2026-12-15-home-view-design.md`](docs/superpowers/specs/2026-12-15-home-view-design.md).
+The rest of this section is the purpose it has to serve.
 
 **Kerchunk is a piece of data art.** In the author's own words it is "a kiosk
 for my office that feels like a control center for every radio signal in the
@@ -169,11 +181,12 @@ solved.
   piece is going for, and design work should treat it as a given rather than
   something to re-litigate.
 
-- **The kiosk concept is fixed and is not a redesign target.** The dashboard
-  is the work and its concept stands as conceived. Changes to it are
-  *improvements on the original* — better executed, better resolved, more
-  legible — never a replacement of the idea. Any proposal that reads as "the
-  kiosk becomes something else" is out of bounds regardless of merit.
+- **The map is no longer the fixed concept (operator, 2026-12-15).** This
+  document used to say the kiosk could only be improved, never replaced. The
+  operator has since found the map "underwhelming in its regularity" and wants
+  one picture of all radio activity that isn't tied to a map. What stays fixed
+  is the subject, the invisible layer of radio, and that the picture is true.
+  The map, the Horizon and the Atlas keep their designs as listening views.
 
   The consequence for every other surface: coherence flows **toward** the
   kiosk. When the admin and the kiosk disagree, the admin moves.
@@ -208,9 +221,9 @@ binding.
 
 ## Product Principles
 
-1. **The screen is the work; the radio is how it gets its material.** The map
-   filling with real traffic is the artifact, not a readout of a machine that
-   lives elsewhere. Anything that makes it read as a scanner readout again is
+1. **The screen is the work; the radio is how it gets its material.** The
+   picture filling with real traffic is the artifact, not a readout of a
+   machine that lives elsewhere. Anything that makes it read as a scanner readout again is
    moving against the project. *This principle previously said the opposite,
    and that error produced a run of work aimed at the wrong subject.*
 2. **Density is the ambition — on the map, and only there.** The stated goal
@@ -223,7 +236,7 @@ binding.
 3. **The radio's stability is a hard floor under all of it.** No surface may
    cost audio quality, thermal headroom or engine stability to render. This
    bounds how the work is built; it is not what the work is about.
-4. **Two distances, one known audience.** The office kiosk is watched from
+4. **Two distances, one known audience.** The wall is watched from
    across the room, ambiently, for long stretches without interaction. The
    admin is picked up at arm's length to adjust something and put down again.
    Both reads are primary and neither may be sacrificed for the other. Because
