@@ -419,6 +419,18 @@ wss.on("connection", (ws) => wsHub.attach(ws));
 // A WebSocketServer "error" with no listener is an uncaught exception.
 wss.on("error", (err) => console.error("[ws] server error:", err.message));
 
+// A failed listen (EADDRINUSE: another backend, or a stale dev one, holds the
+// port) must exit non-zero. The wss handler above swallows the server's error,
+// and with nothing else keeping the loop alive the process then exited 0, which
+// systemd's Restart=on-failure treats as a clean stop: the backend stayed down.
+// Exit 1 so systemd retries every RestartSec until the port frees.
+server.on("error", (err) => {
+  if (server.listening) return;
+  console.error(`[server] cannot listen on :${PORT}: ${err.message}`);
+  void Promise.allSettled([airplay?.close(), engine.stop(), weatherEngine?.stop()])
+    .finally(() => process.exit(1));
+});
+
 server.listen(PORT, () => {
   console.log(`kerchunk-kiosk listening on :${PORT} (engine: ${engineKind})`);
   // Fallback: if the main engine never emits "tuned" (all banks muted → empty
