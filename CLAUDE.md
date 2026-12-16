@@ -7,18 +7,26 @@ that are easy to get wrong.
 
 ## What you're standing on
 
-Kerchunk is an SDR scanner **appliance**: a lid-closed Ubuntu 26.04 laptop
-(i7-4770HQ MacBook Pro), RTL-SDR dongles, and a persistent native C++ DSP
-helper (`kerchunk-dsp`, `kiosk/native/`) that demodulates every channel in a
-~2.4 MHz window at once. Stack: TypeScript (Node ≥24, ESM) backend +
+Kerchunk is an SDR scanner **appliance**: a headless Raspberry Pi 4 (4 GB,
+Debian 13), RTL-SDR dongles, and a persistent native C++ DSP helper
+(`kerchunk-dsp`, `kiosk/native/`) that demodulates every channel in a ~2.4 MHz
+window at once. The Pi plays the scanner through its own headphone jack and
+serves the pages; the wall is a browser on a separate machine on the TV
+(`kiosk/scripts/setup-display-client.sh`). Stack: TypeScript (Node ≥24, ESM) backend +
 vanilla-TS/Vite frontends, the C++ DSP helper (cmake; librtlsdr, FFTW, ALSA),
 zod-validated config, systemd. **No frontend framework — vanilla TS
 only.** Icons are `lucide-static` only, never hand-rolled SVG (operator
 mandate).
 
-**The dev machine is usually the appliance itself** (`/home/kiosk`). It is a
-live radio the operator listens to. Restart whatever a change needs to prove
-it; a restart only interrupts audio for a moment.
+**Two machines until the cut-over (#380).** The Pi is the backend. Until #380
+lands, the old appliance (a lid-closed Ubuntu 26.04 MacBook Pro, `/home/kiosk`,
+which runs the backend *and* draws the wall) is still the live radio. Check
+which one you are on (`hostname`, `uname -m`) before deploying or restarting
+anything. On the Pi the repo clone is `~/kerchunk-kiosk`, the deployed app is
+`/opt/kerchunk-kiosk` and runs as the `kerchunk` user, and state is in
+`/var/lib/kerchunk-kiosk`. Either machine is a live radio the operator listens
+to. Restart whatever a change needs to prove it; a restart only interrupts
+audio for a moment.
 
 ## The API has an external consumer
 
@@ -39,7 +47,7 @@ commits straight to `main`, and do not fast-forward local work onto `main` to
 bypass review.
 
 **Prove on hardware before the PR (the normal flow).** Work usually happens
-directly on the kiosk machine, where you can build and deploy locally to prove a
+directly on the backend machine, where you can build and deploy locally to prove a
 change against real hardware. The order is: branch → build/deploy/prove on the
 kiosk → push → PR → merge. The PR comes *after* the change is proven, not before.
 
@@ -61,18 +69,19 @@ data loss.
 
 All application code, tests, and commands live under **`kiosk/`** — `cd kiosk`
 before running anything. The repo root holds docs, bench notes, this file, and
-`scripts/setup-pi.sh` — a legacy Pi-era bootstrap that is not used on the
-appliance (kept, like `kiosk/scripts/deploy.sh`, for a possible future
-Pi-class install; see [`docs/DEPLOY.md`](docs/DEPLOY.md)).
+`scripts/setup-pi.sh` — the old Pi-era bench bootstrap, not the Pi setup
+(that is `kiosk/scripts/setup-kiosk-pi.sh`; see [`docs/DEPLOY.md`](docs/DEPLOY.md)).
 
 - `kiosk/src/backend/` — server, engines (`engine/`), config (`config/`),
   lookup/identification providers, SAME/weather, aircraft feed.
-- `kiosk/src/frontend/` — four surfaces: `dashboard/` (the HDMI kiosk view —
+- `kiosk/src/frontend/` — four surfaces: `dashboard/` (the wall view —
   the fullscreen map *is* the dashboard), `admin/` (web admin from any
   device), `wall/` and `art/` (ambient canvas skins), plus `map/` (shared map
   layers) and `lib/`.
 - `kiosk/test/` — vitest suite; `test/fakes/` has the fake engine + helper.
-- `kiosk/systemd/`, `kiosk/scripts/` — appliance units and setup scripts.
+- `kiosk/systemd/`, `kiosk/scripts/` — units and setup scripts: `*-pi*` and
+  the unsuffixed units for the Pi, `*-ubuntu*` for the MacBook,
+  `*-client*` and `display-client/` for the wall on the TV.
 
 ## Commands (from `kiosk/`)
 
@@ -93,9 +102,16 @@ running helper is safe.
 
 ## Deploy
 
-Full deploy on the appliance:
+**The Pi:** `kiosk/scripts/deploy.sh` from the dev machine (or run on the Pi
+itself with `KERCHUNK_PI_HOST` pointing at it). It resets the Pi's clone to
+`origin/main`, builds, installs to `/opt/kerchunk-kiosk` and restarts
+`kerchunk-kiosk`. It needs passwordless `sudo` for the SSH user; the Pi's
+`admin` user may not have it, so ask the operator to run it if `sudo`
+prompts. There is one service, `kerchunk-kiosk`; no wall runs on the Pi.
+
+**The MacBook (until #380):**
 `git pull && (cd kiosk && npm run build) && sudo systemctl restart kerchunk-kiosk`
-(`sudo` is passwordless here). Frontend-only changes don't need a restart
+(`sudo` is passwordless there). Frontend-only changes don't need a restart
 (below); a backend restart briefly interrupts audio and replays the warm-up
 overlay on the wall.
 
@@ -109,10 +125,15 @@ overlay on the wall.
   `curl -X POST localhost:8080/api/kiosk/reload` to refresh the wall page. A
   reload POST right after a backend restart can race the WS reconnect — wait
   a beat or re-send.
-- **Two services** (plus `kerchunk-timelapse`, a 30 s wall capture, nightly mp4 into `~/timelapse/`; docs/DEPLOY.md). `kerchunk-kiosk` is the backend; `kerchunk-display` is the
-  chromium wall session. If the wall page wedges/goes stale (it can after
-  repeated restarts or a thermal spike), `sudo systemctl restart
-  kerchunk-display` — don't bounce the backend for a frozen page.
+- **Services.** `kerchunk-kiosk` is the backend, on both machines. The
+  MacBook also runs `kerchunk-display` (the chromium wall) and
+  `kerchunk-timelapse` (a 30 s wall capture, nightly mp4 into `~/timelapse/`;
+  docs/DEPLOY.md). On the wall client, `kerchunk-display-shell` serves the
+  link-down screen and `kerchunk-display` runs chromium. If the wall page
+  wedges or goes stale (it can after repeated restarts or a thermal spike),
+  restart `kerchunk-display` on whichever machine draws it. Don't bounce the
+  backend for a frozen page. `POST /api/kiosk/reload` reaches every open
+  dashboard, local or remote.
 - **Hand-editing `config.json`:** stop `kerchunk-kiosk` first, or the running
   server will clobber your edit on its next persist.
 - Config-only changes via `PUT /api/config` — non-scan fields (e.g. `alerts`)
@@ -156,8 +177,10 @@ overlay on the wall.
   no dwell re-arm). Close Call hits
   follow it through the tune's `ccAudibleHz` ranges. Audible holds keep
   `maxHoldMs`.
-- **ALSA is addressed by name** (`plughw:CARD=PCH,DEV=0`) — card indices swap
-  across boots. The sink is exclusive (no dmix): exactly one process owns
+- **ALSA is addressed by name** — card indices swap across boots. On the Pi
+  the `kerchunk` sink (`/etc/asound.conf`, from `systemd/asound.conf.pi`) is
+  `plughw:CARD=Headphones,DEV=0`, with `audio.mixerCard: "Headphones"` and its
+  one control, `PCM` (#376). On the MacBook it is `plughw:CARD=PCH,DEV=0`. The sink is exclusive (no dmix): exactly one process owns
   audio.
 - **SDRs are addressed by EEPROM serial** (`radios[].serial`, e.g. KIOSK01 =
   scan, KIOSK03 = weather; `port` is the fallback). Don't resurrect
@@ -186,7 +209,8 @@ do not "simplify" them away:
   thread first. At equal priority a second helper competed with it and the
   live repeater sounded choppy. Any additional radio helper gets niced down
   too.
-- **WirePlumber is disabled on the scanner's audio card.**
+- **WirePlumber is disabled on the scanner's audio card** (MacBook; the
+  headless Pi runs no PipeWire).
   `kiosk/systemd/wireplumber-kerchunk-scanner-card.conf` (installed to
   `/etc/wireplumber/wireplumber.conf.d/`) sets `device.disabled` on the PCH
   card. Without it PipeWire claims the card at login — winning the boot race
@@ -213,10 +237,14 @@ do not "simplify" them away:
   verifies within minutes.
 - **Anything visual:** headless chromium verification is a dead end on this
   box (snap confinement blocks CDP; `--virtual-time-budget` stalls `fetch`).
-  Instead screenshot the **live** wall:
+  Instead screenshot the **live** wall on the machine that draws it: the
+  MacBook until #380, then the wall client on the TV (both run cage as the
+  uid-1000 `kiosk` user, so over SSH the same command works):
   `XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 grim /tmp/claude-1000/kiosk.png`
-  then Read the PNG. After a new build, restart `kerchunk-display` and wait
-  ~12–15 s before capturing.
+  then Read the PNG (copy it back with `scp` from the client). The headless
+  Pi has no screen to capture. After a new build, reload the wall
+  (`POST /api/kiosk/reload`, or restart `kerchunk-display` where it runs) and
+  wait ~12–15 s before capturing.
 - **Previewing wall states:** the wall is a passive display — no mouse or
   keyboard. Drive states server-side (e.g. `POST /api/test/alert
   {alphaTag}`; `{clear:true}` dismisses; `POST /api/test/tx` for hits;
@@ -280,7 +308,7 @@ even with green checks.
   daily into `schedules/` beside the config, keeping the last good copy. Runtime only, never in the repo:
   Aoki and HFCC state no redistribution terms. Station names are always "likely".
 - **AirPlay** (`airplay.ts`, `config.airplay` `{enabled, name, niceness, volumeRangeDb, gainDb}`, live via `PUT /api/config`):
-  shairport-sync (Ubuntu package, classic AirPlay, its system service disabled) runs as a niced child
+  shairport-sync (distro package, classic AirPlay, its system service disabled) runs as a niced child
   of the backend. Its play hooks call `POST /api/airplay/play|stop`, and the scanner helper closes or
   reopens the card with the `speaker` command (`--speaker-released` at spawn), never a restart.
   Weather wins: weather mode (break-in or chosen) stops the receiver (`syncAirplay` in `server.ts`).
@@ -299,7 +327,7 @@ even with green checks.
   `scan.nativeQuietDb` (kerchunk-dsp's own dB scale, default −7) and runs
   liveness watchdogs (ready-timeout and silence-timeout) on the helper.
   Selected via `KERCHUNK_ENGINE=wideband|native|rtlfm|fake` — `native` is an
-  alias for `wideband` (the appliance's systemd drop-in still sets it). Because tests use `FakeEngine`,
+  alias for `wideband` (the MacBook's systemd drop-in still sets it). Because tests use `FakeEngine`,
   the whole suite runs with no SDR attached.
 - **The engine never sees banks.** The server resolves per-channel scan
   overrides into a concrete `ScanChannel` before handing config to the engine.
@@ -366,8 +394,8 @@ even with green checks.
      rejected and why.
 
   Don't mix the two in one PR. If something sounds or looks wrong, it has to be
-  clear which change did it. Until the move lands, the rest of this file (one
-  MacBook running everything) is still how it works.
+  clear which change did it. Until the cut-over (#380), the MacBook running
+  everything is still the live radio; this file describes both.
 - **The look of home is the operator's to pick**, on the TV, from prototypes
   that replay real recorded days (#388). Never choose it for them, and never
   judge one on invented data.
@@ -385,4 +413,4 @@ even with green checks.
 
 - Env vars: `PORT` (8080), `KERCHUNK_CONFIG`, `KERCHUNK_STATIC`,
   `KERCHUNK_ENGINE=wideband|native|rtlfm|fake`, `USE_FAKE_ENGINE`.
-- Deploy details (incl. the legacy SSH-to-Pi flow): [`docs/DEPLOY.md`](docs/DEPLOY.md).
+- Deploy details (the Pi, the MacBook until #380, and the wall client): [`docs/DEPLOY.md`](docs/DEPLOY.md).

@@ -6,9 +6,68 @@
 request and every push to `main`, on GitHub-hosted Linux. It never touches the
 appliance.
 
-## Deploy on the appliance (the real flow)
+## The Pi backend (the live flow, #372)
 
-The appliance runs the backend straight from this repo checkout, so a deploy
+The backend runs on a Raspberry Pi 4 that draws no wall. It runs the radios,
+`kerchunk-dsp`, the Node backend, the web pages and the scanner's audio (3.5 mm
+jack). The wall is a browser on the TV's machine (see "Display-only client"
+below), and `/admin` opens from anywhere on the LAN.
+
+> Until the cut-over (#380) the MacBook still runs everything. Its flow is
+> under "The MacBook appliance (until the cut-over)" below.
+
+**Provision** from a clone of the repo on the Pi:
+
+```sh
+cd kiosk && ./scripts/setup-kiosk-pi.sh                  # headless (default)
+cd kiosk && ./scripts/setup-kiosk-pi.sh --with-display   # also a local HDMI wall
+```
+
+Headless installs the radio and DSP build deps, `multimon-ng` (SAME) and
+`shairport-sync` (AirPlay, its own service disabled: the backend runs it), a
+system Node at `/usr/bin/node`, and only `kerchunk-kiosk.service`. No cage,
+chromium, cursor theme or display units. Re-running it headless on a Pi that
+had the wall disables `kerchunk-display`. It also:
+
+- creates the `kerchunk` service user (groups `audio`, `plugdev`, `video`);
+- installs the app to `/opt/kerchunk-kiosk` and keeps state in
+  `/var/lib/kerchunk-kiosk` (config seeded only if absent, with
+  `audio.sink: "kerchunk"`, `mixerCard: "Headphones"` and thermal 75/68);
+- installs `/etc/asound.conf` so the `kerchunk` sink is the headphone jack;
+- installs `/etc/sudoers.d/kerchunk-power`, which lets `kerchunk` run exactly
+  `systemctl reboot` and `systemctl poweroff` for the admin's power buttons
+  (#378).
+
+**Deploy** from the dev machine with `kiosk/scripts/deploy.sh`. It SSHes to
+`KERCHUNK_PI_HOST` (default `admin@192.168.1.54`), resets the Pi's clone
+(`KERCHUNK_PI_REPO`, default `/home/admin/kerchunk-kiosk`) to `origin/main`,
+builds, installs to `/opt/kerchunk-kiosk` and restarts the backend. It
+restarts `kerchunk-display` only where that unit is enabled, and fails if a
+restarted unit doesn't come back. Its `sudo` calls run without a terminal, so
+the SSH user needs sudo without a password prompt for them. The
+`.githooks/post-merge` auto-deploy hook calls it.
+
+A deploy always restarts the backend, which interrupts audio for a moment. On
+a warm start the helper loads saved FFT plans and is ready in under a second
+(see "Engine" below). To reload the wall without a deploy:
+`curl -X POST http://<pi>:8080/api/kiosk/reload`. It reaches every open
+dashboard, the remote wall included.
+
+**Admin access stays on the LAN.** The admin has no login, so port 8080 is
+never forwarded. jeremyfuksa.com reaches the Pi over Tailscale as `kiosk`
+(#380 covers the rename).
+
+**Audio:** see "Audio mixer" below. **Thermal:** a Pi seeds
+`config.thermal` 75/68, and System health shows `vcgencmd get_throttled`
+flags (#377). The bench ran at 51–57 °C in open air
+(`kiosk/bench/RESULTS-2026-12-15-pi4.md`).
+
+`scripts/setup-pi.sh` at the repo root is the old Pi-era bench bootstrap, not
+this setup.
+
+## The MacBook appliance (until the cut-over)
+
+The MacBook runs the backend straight from this repo checkout, so a deploy
 is a pull + build + service restart:
 
 ```sh
@@ -28,6 +87,9 @@ curl -X POST localhost:8080/api/kiosk/reload
 Two services: `kerchunk-kiosk` (backend) and `kerchunk-display` (the chromium
 wall session). A wedged/stale wall page is fixed with
 `sudo systemctl restart kerchunk-display` — don't bounce the backend for it.
+The post-merge auto-deploy hook is not active here (`core.hooksPath` is
+unset). After the cut-over it stays installed but disabled for a week, as the
+way back, then retires.
 
 ## Engine (kerchunk-dsp)
 
@@ -35,10 +97,11 @@ The scanner and weather radios both run `WidebandEngine`, which spawns
 `kerchunk-dsp` — a standalone C++ DSP helper (`kiosk/native/`) built with
 cmake. It owns its SDR for the process lifetime and hops by `tune` commands,
 never by re-opening the device. Selected by `KERCHUNK_ENGINE=wideband` (the
-default); `native` is accepted as an alias, which is what the appliance's
+default); `native` is accepted as an alias, which is what the MacBook's
 systemd drop-in (`systemctl edit kerchunk-kiosk`) sets.
 
-**Build deps** (apt, installed by `setup-kiosk-ubuntu.sh`): `cmake pkg-config
+**Build deps** (apt, installed by `setup-kiosk-pi.sh` and
+`setup-kiosk-ubuntu.sh`): `cmake pkg-config
 libfftw3-dev nlohmann-json3-dev libasound2-dev librtlsdr-dev`, plus
 `multimon-ng` at runtime for SAME decoding.
 
@@ -64,7 +127,7 @@ same way; deleting it is always safe. Code: `kiosk/native/src/fft_plan.cpp`.
 **Verify:**
 
 ```sh
-ls -l kiosk/dist/backend/engine/kerchunk-dsp     # rebuilt? (mtime)
+ls -l kiosk/dist/backend/engine/kerchunk-dsp     # rebuilt? (mtime; /opt/kerchunk-kiosk/dist/… on the Pi)
 journalctl -u kerchunk-kiosk -b | grep 'engine:' # wideband (or native alias)
 # scanner + weather helpers, both kerchunk-dsp; weather shows the 250 kHz
 # rate + SAME flags:
@@ -203,8 +266,14 @@ Notes:
 Volume and mute drive an ALSA control via `amixer` on `audio.mixerCard`.
 `audio.mixerControl` omitted or `"auto"` targets the live output: `Headphone`
 while the card's "Headphone Jack" reads plugged, otherwise `Master` (also the
-fallback on cards without jack sense). On the appliance's CS4208 the audio
-leaves the headphone jack. Master is the codec's virtual master: it doesn't
+fallback on cards without jack sense), and `PCM` on a card with no `Master`.
+
+**On the Pi** the card is `Headphones` (by name: indices swap with the HDMI
+cards across boots), and its only control is `PCM` (−102.39 to +4 dB, so the
+−45 to 0 dB fader fits). AirPlay plays through the same card and control
+(#376).
+
+**On the MacBook** (CS4208) the audio leaves the headphone jack. Master is the codec's virtual master: it doesn't
 switch the jack, but its gain adds to Headphone's (the HP DAC gain is
 Headphone + Master). So whenever Headphone carries the volume, the backend pins
 Master at 0 dB unmuted, or a leftover Master cut would stack on it. The backend polls the
@@ -212,6 +281,9 @@ jack every `JACK_POLL_MS` (5 s, `kiosk/src/backend/audio.ts`) and re-applies the
 saved volume/mute when the output moves. An explicit control name disables both.
 
 ## Wall timelapse
+
+MacBook only: it captures the wall the machine draws itself, so a headless
+Pi has nothing to capture.
 
 `kerchunk-timelapse.service` grabs the live wall with `grim` every 30 s into
 `~/timelapse/YYYY-MM-DD/HHMMSS.png` (~0.8 MB, ~0.1 s CPU per frame; grim reads
@@ -300,29 +372,3 @@ that crashes while Chromium stays up is not recovered on a client (#379). This
 is not an edge case: the watchdog exists because a renderer ran out of memory
 after about 4 h and left "Aw, Snap!" on the wall.
 Killing or crashing Chromium itself is recovered by `Restart=always`.
-
-## Pi backend (headless, #372)
-
-The backend is moving to a Raspberry Pi 4 that draws no wall. Provision it
-from a clone of the repo on the Pi:
-
-```sh
-cd kiosk && ./scripts/setup-kiosk-pi.sh            # headless (default)
-cd kiosk && ./scripts/setup-kiosk-pi.sh --with-display   # also a local HDMI wall
-```
-
-Headless installs the radio and DSP build deps, `multimon-ng` (SAME) and
-`shairport-sync` (AirPlay, its own service disabled: the backend runs it), and
-only `kerchunk-kiosk.service`. No cage, chromium, cursor theme or display
-units. Re-running it headless on a Pi that had the wall disables
-`kerchunk-display`. Open `http://<pi>:8080/dashboard` from the TV's machine
-(see "Display-only client" above) and `/admin` from anywhere on the LAN.
-
-`kiosk/scripts/deploy.sh` deploys `origin/main` to the Pi over SSH
-(`KERCHUNK_PI_HOST`, default `admin@192.168.1.54`): it resets the Pi's clone,
-builds, installs to `/opt/kerchunk-kiosk` and restarts the backend. It restarts
-`kerchunk-display` only where that unit is enabled. Its `sudo` calls run
-without a terminal, so the SSH user needs sudo without a password prompt for
-them. The `.githooks/post-merge` auto-deploy hook calls it; it is not active on
-the MacBook (`core.hooksPath` is unset). `scripts/setup-pi.sh` at the repo
-root is the old Pi-era bench bootstrap.

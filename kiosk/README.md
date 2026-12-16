@@ -4,8 +4,15 @@ The scanner application: TypeScript backend (engine control, HTTP/WS API,
 config), kiosk dashboard + web admin frontends, and the C++ DSP helper
 `kerchunk-dsp` (`native/`, built by `npm run build`). The default **wideband engine**
 demodulates every channel in a ~2.4 MHz window simultaneously behind the
-`ScannerEngine` interface; the original sequential `rtl_fm` engine remains as
-`KERCHUNK_ENGINE=rtlfm` for Pi-class hardware.
+`ScannerEngine` interface. It runs on a Raspberry Pi 4 with room to spare:
+the whole backend averages about 0.4 of 4 cores with 32 lanes and Close Call on
+([`bench/RESULTS-2026-12-15-pi4.md`](bench/RESULTS-2026-12-15-pi4.md)), so use
+it there too. The original sequential `rtl_fm` engine remains as
+`KERCHUNK_ENGINE=rtlfm`, a fallback only.
+
+On a Pi, build `kerchunk-dsp` on the Pi itself (`-march=native`, so a binary
+from another machine won't run). Its first start measures the FFT plans in the
+background and saves them; every start after that loads them (#396).
 
 Specs live in [../docs/superpowers/specs/](../docs/superpowers/specs/) —
 start with the wideband engine (2026-06-03) and Close Call (2026-06-05).
@@ -32,11 +39,12 @@ npm run test:native       # C++ DSP unit tests
 
 ## Deploy
 
-The appliance is set up once with `sudo bash scripts/setup-kiosk-ubuntu.sh`
-(see the [root README](../README.md)). After that, deploying a change is
-`git pull && npm run build && sudo systemctl restart kerchunk-kiosk` — but
-only restart for backend changes; see [../docs/DEPLOY.md](../docs/DEPLOY.md)
-for the frontend-only reload path and the restart-cost caveats.
+The Pi backend is set up once with `./scripts/setup-kiosk-pi.sh` (headless by
+default; see the [root README](../README.md)). After that,
+`./scripts/deploy.sh` from the dev machine deploys `origin/main` to it over
+SSH. See [../docs/DEPLOY.md](../docs/DEPLOY.md) for the frontend-only reload
+path, the restart-cost caveats, and the MacBook appliance that runs until the
+cut-over (#380).
 
 ## Squelch tuning
 
