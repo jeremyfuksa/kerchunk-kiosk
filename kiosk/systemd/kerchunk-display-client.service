@@ -2,9 +2,13 @@
 # HDMI out, showing a backend that runs on ANOTHER machine (kiosk.local).
 # Adapted from kerchunk-display-ubuntu.service; differences:
 #   - no After=/Wants=kerchunk-kiosk.service — there is no local backend;
-#   - Chromium starts behind wait-for-url.sh, so a backend that is down,
-#     booting, or not yet resolvable over mDNS leaves the screen waiting
-#     instead of stuck on a "can't reach this page" error;
+#   - wait-for-url.sh runs as ExecStartPre, so cage + Chromium start only once
+#     the backend answers: a backend that is down, booting, or not yet
+#     resolvable over mDNS leaves the screen waiting instead of stuck on a
+#     "can't reach this page" error. It must stay OUTSIDE cage: run as cage's
+#     child it made every stop hang 90 s (cage waits on its child after
+#     SIGTERM; the script is no Wayland client, so never noticed). As a
+#     pre-start step it is in the unit's cgroup and dies on stop at once;
 #   - the URL is a knob: KIOSK_URL in /etc/default/kerchunk-display
 #     (EnvironmentFile, optional; the Environment= line below is the default).
 #     Change it, then `sudo systemctl restart kerchunk-display`;
@@ -41,7 +45,9 @@ Environment=XDG_SEAT=seat0
 Environment=HOME=/home/kiosk
 Environment=KIOSK_URL=http://kiosk.local:8080/dashboard
 EnvironmentFile=-/etc/default/kerchunk-display
-ExecStart=/usr/bin/cage -- /usr/local/lib/kerchunk-display/wait-for-url.sh ${KIOSK_URL} -- /snap/bin/chromium --kiosk --noerrdialogs --disable-infobars --ozone-platform=wayland --password-store=basic --no-first-run --disable-session-crashed-bubble --disable-features=Translate --app=${KIOSK_URL}
+TimeoutStartSec=infinity
+ExecStartPre=/usr/local/lib/kerchunk-display/wait-for-url.sh ${KIOSK_URL}
+ExecStart=/usr/bin/cage -- /snap/bin/chromium --kiosk --noerrdialogs --disable-infobars --ozone-platform=wayland --password-store=basic --no-first-run --disable-session-crashed-bubble --disable-features=Translate --app=${KIOSK_URL}
 Restart=always
 RestartSec=3
 

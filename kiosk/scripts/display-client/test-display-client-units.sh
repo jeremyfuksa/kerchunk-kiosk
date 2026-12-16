@@ -28,8 +28,12 @@ ef_line="$(body "$DISPLAY_UNIT" | grep -n '^EnvironmentFile=' | cut -d: -f1)"
 env_line="$(body "$DISPLAY_UNIT" | grep -n '^Environment=KIOSK_URL' | cut -d: -f1)"
 check "EnvironmentFile comes after the built-in default (so it overrides)" \
   "[ -n '$ef_line' ] && [ -n '$env_line' ] && [ '${ef_line:-0}' -gt '${env_line:-0}' ]"
-check "ExecStart gates chromium behind wait-for-url" \
-  "body '$DISPLAY_UNIT' | grep -q '^ExecStart=/usr/bin/cage -- /usr/local/lib/kerchunk-display/wait-for-url.sh \${KIOSK_URL} -- /snap/bin/chromium '"
+check "readiness gate runs as ExecStartPre, outside cage (stop must not hang)" \
+  "body '$DISPLAY_UNIT' | grep -qx 'ExecStartPre=/usr/local/lib/kerchunk-display/wait-for-url.sh \${KIOSK_URL}'"
+check "no start timeout while waiting for the backend" \
+  "body '$DISPLAY_UNIT' | grep -qx 'TimeoutStartSec=infinity'"
+check "cage launches chromium directly" \
+  "body '$DISPLAY_UNIT' | grep -q '^ExecStart=/usr/bin/cage -- /snap/bin/chromium '"
 check "chromium opens \${KIOSK_URL}" \
   "body '$DISPLAY_UNIT' | grep '^ExecStart=' | grep -q -- '--app=\${KIOSK_URL}'"
 check "cursor park uses the installed script" \

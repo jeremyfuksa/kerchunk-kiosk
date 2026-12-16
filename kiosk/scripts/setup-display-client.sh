@@ -13,13 +13,19 @@
 #
 # Does NOT install the backend, and does NOT start or restart anything: the
 # operator decides when the screen blinks. Afterwards:
-#   sudo systemctl restart kerchunk-display   (or reboot)
+#   first install: reboot; re-run: sudo systemctl restart kerchunk-display
 #
 # Usage: sudo bash kiosk/scripts/setup-display-client.sh
 set -euo pipefail
 
 KIOSK_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 LIB=/usr/local/lib/kerchunk-display
+
+# The units hardcode User=kiosk and XDG_RUNTIME_DIR=/run/user/1000.
+if [ "$(id -u kiosk 2>/dev/null || true)" != 1000 ]; then
+  echo "[display-client] needs a 'kiosk' user with uid 1000 (the units assume it); aborting" >&2
+  exit 1
+fi
 
 echo "[display-client] Packages (cage, wlrctl, curl, snap chromium)..."
 sudo apt-get install -y cage wlrctl curl >/dev/null
@@ -54,7 +60,11 @@ sudo mkdir -p /etc/default/grub.d
 sudo tee /etc/default/grub.d/kerchunk-kiosk.cfg >/dev/null <<'EOF'
 GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT video=eDP-1:d consoleblank=0"
 EOF
-sudo update-grub 2>&1 | tail -1
+if command -v update-grub >/dev/null; then
+  sudo update-grub 2>&1 | tail -1
+else
+  echo "[display-client]   no update-grub here; set video=eDP-1:d consoleblank=0 on the kernel cmdline by hand"
+fi
 
 echo "[display-client] Disabling the display manager (cage owns seat0/tty1)..."
 if [ -e /etc/systemd/system/display-manager.service ]; then
@@ -66,11 +76,21 @@ if [ -e /etc/systemd/system/display-manager.service ]; then
   fi
 fi
 
+echo "[display-client] Moving a locked login keyring aside (it would pop an unlock dialog over the wall)..."
+# Same as setup-kiosk-ubuntu.sh: under cage the dialog takes the whole screen
+# and a closed-lid laptop has no keyboard. Backed up, never deleted.
+KIOSK_HOME="$(getent passwd kiosk | cut -d: -f6)"
+if [ -f "$KIOSK_HOME/.local/share/keyrings/login.keyring" ]; then
+  sudo -u kiosk mkdir -p "$KIOSK_HOME/keyrings-pre-kiosk-backup"
+  sudo -u kiosk mv "$KIOSK_HOME/.local/share/keyrings/login.keyring" \
+    "$KIOSK_HOME/keyrings-pre-kiosk-backup/login.keyring.$(date +%s)"
+fi
+
 echo "[display-client] Units..."
 sudo install -m 0644 "$KIOSK_DIR/systemd/kerchunk-display-client.service" /etc/systemd/system/kerchunk-display.service
 sudo install -m 0644 "$KIOSK_DIR/systemd/kerchunk-cursor-park-client.service" /etc/systemd/system/kerchunk-cursor-park.service
 sudo systemctl daemon-reload
 sudo systemctl enable kerchunk-display.service kerchunk-cursor-park.service
 
-echo "[display-client] Done. Apply with: sudo systemctl restart kerchunk-display (or reboot)."
+echo "[display-client] Done. First install: reboot. Re-run: sudo systemctl restart kerchunk-display."
 echo "[display-client] Page shown: edit KIOSK_URL in /etc/default/kerchunk-display."

@@ -219,21 +219,24 @@ Knobs go in `~/.config/kerchunk-timelapse.env` (defaults in
 
 ## Display-only client (the wall on another machine, #379)
 
-When the backend runs elsewhere (e.g. `kiosk.local`), any Ubuntu laptop on the
-TV can be the wall. From a clone on that laptop:
+When the backend runs elsewhere (e.g. `kiosk.local`), an Ubuntu laptop on the
+TV can be the wall. The unit assumes the appliance's shape: a `kiosk` user with
+uid 1000 (setup refuses otherwise). From a clone on that laptop:
 
 ```sh
 sudo bash kiosk/scripts/setup-display-client.sh
-sudo systemctl restart kerchunk-display   # or reboot
+sudo reboot   # first install: the desktop login screen still holds the display
 ```
+
+Re-running setup later only needs `sudo systemctl restart kerchunk-display`.
 
 It installs cage + snap Chromium as `kerchunk-display.service`, with the runtime
 scripts in `/usr/local/lib/kerchunk-display/` (the clone can be deleted
 afterwards). Chromium starts only once the backend answers (2xx/3xx); until then
-`journalctl -t cage` logs `[wait-for-url] waiting for <url>` and the screen
-stays dark. (Use `-t cage`, not `-u kerchunk-display`: `PAMName=login` moves
-cage and Chromium into a logind session scope, so their output is not filed
-under the unit.)
+`journalctl -t wait-for-url.sh` logs `[wait-for-url] waiting for <url>`
+and the screen stays dark. Chromium's own output is under `journalctl -t cage`.
+(Use `-t`, not `-u kerchunk-display`: `PAMName=login` files the unit's
+processes under a logind session scope.)
 
 A stale Chromium profile lock from a different hostname (e.g. after renaming
 the machine) makes Chromium exit at once and the unit crash-loop with status
@@ -249,7 +252,9 @@ Edit, then `sudo systemctl restart kerchunk-display`. The setup script never
 overwrites an existing knob file.
 
 Known gap: `WallWatchdog` restarts only a *local* `kerchunk-display`, so a page
-that crashes while Chromium stays up is not recovered on a client (#379).
+that crashes while Chromium stays up is not recovered on a client (#379). This
+is not an edge case: the watchdog exists because a renderer ran out of memory
+after about 4 h and left "Aw, Snap!" on the wall.
 Killing or crashing Chromium itself is recovered by `Restart=always`.
 
 ## Legacy: remote Pi deploy

@@ -28,7 +28,7 @@ start_server() {
 }
 
 # 1. usage error without the "--" separator
-if KIOSK_WAIT_INTERVAL=1 "$SUT" "$URL/" >/dev/null 2>&1; then
+if KIOSK_WAIT_INTERVAL=1 timeout 3 "$SUT" "$URL/" echo hi >/dev/null 2>&1; then
   flunk "rejects missing -- separator"
 else
   pass "rejects missing -- separator"
@@ -52,5 +52,16 @@ if [ -e "$TMP/launched404" ]; then flunk "404 is not ready"; else pass "404 is n
 # 4. exec passes the command's arguments through untouched
 out="$(KIOSK_WAIT_INTERVAL=1 "$SUT" "$URL/" -- printf '%s|' a 'b c' 2>/dev/null)"
 [ "$out" = "a|b c|" ] && pass "passes args through" || flunk "passes args through (got '$out')"
+
+# 5. without a command (ExecStartPre form): exits 0 once up
+KIOSK_WAIT_INTERVAL=1 timeout 5 "$SUT" "$URL/" >/dev/null 2>&1
+rc=$?
+[ "$rc" -eq 0 ] && pass "no command: exits 0 once up" || flunk "no command: exits 0 once up (rc=$rc)"
+
+# 6. a non-numeric interval falls back to 2 s instead of crash-looping
+#    (against a closed port, so the sleep actually runs; 124 = still waiting at timeout)
+KIOSK_WAIT_INTERVAL=abc timeout 3 "$SUT" "http://127.0.0.1:1/" -- true >/dev/null 2>&1
+rc=$?
+[ "$rc" -eq 124 ] && pass "bad interval falls back" || flunk "bad interval falls back (rc=$rc, want 124)"
 
 exit $fail
