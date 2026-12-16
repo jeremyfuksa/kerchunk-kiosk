@@ -155,6 +155,15 @@ echo "[setup] Disabling appliance-useless services (kiosk needs no Bluetooth / r
 sudo systemctl disable --now bluetooth.service 2>/dev/null || true
 sudo systemctl disable --now udisks2.service 2>/dev/null || true
 
+echo "[setup] Allowing kerchunk to reboot and power off (the admin's power buttons)..."
+# Exactly `systemctl reboot` and `systemctl poweroff`, nothing else (#378).
+# Validate before installing: a broken file in sudoers.d can lock sudo out.
+tmp_sudoers="$(mktemp)"
+cp "$REPO_DIR/systemd/sudoers-kerchunk-power" "$tmp_sudoers"
+sudo visudo -cf "$tmp_sudoers" >/dev/null
+sudo install -m 0440 -o root -g root "$tmp_sudoers" /etc/sudoers.d/kerchunk-power
+rm -f "$tmp_sudoers"
+
 echo "[setup] Installing the backend unit..."
 sudo cp "$REPO_DIR/systemd/kerchunk-kiosk.service" /etc/systemd/system/kerchunk-kiosk.service
 
