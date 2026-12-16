@@ -232,6 +232,53 @@ describe("WidebandEngine", () => {
     expect(await run(true)).toBe(false);
   });
 
+  describe("home: neverHold (#385)", () => {
+    // Gaps between hops, from the engine's own "tuned" events.
+    const gaps = (events: EngineEvent[]): number[] => {
+      const ts = events.filter((e) => e.type === "tuned").map((e) => e.ts);
+      return ts.slice(1).map((t, i) => t - ts[i]!);
+    };
+    const run = async (script: string | null, over: Partial<ScanConfig>): Promise<number[]> => {
+      const env: Record<string, string> = {};
+      if (script) env.FAKE_WB_SCRIPT = script;
+      const { engine, events } = makeEngine(env, { groupDwellMs: 300 });
+      await engine.start(cfg([VHF_A, VHF_B, UHF], over));
+      await new Promise((r) => setTimeout(r, 2_200));
+      await engine.stop();
+      return gaps(events).slice(1);   // the first look includes the spawn
+    };
+
+    it("a continuously open channel does not change how long any group gets", async () => {
+      const stuck = `{"ev":"open","id":"${VHF_A.id}","db":-10}`;   // opens, never closes
+      const quiet = await run(null, { neverHold: true });
+      const open = await run(stuck, { neverHold: true });
+      const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+      expect(quiet.length).toBeGreaterThanOrEqual(3);
+      expect(open.length).toBeGreaterThanOrEqual(3);
+      expect(Math.abs(mean(open) - mean(quiet))).toBeLessThan(120);
+      // Without neverHold the same open holds its group: far fewer hops.
+      const held = await run(stuck, {});
+      expect(held.length).toBeLessThan(open.length);
+    }, 15_000);
+
+    it("ignores an alert pull-in: the window still hops", async () => {
+      const tunes = tmpFile("tunes");
+      const muted = ch(146_790_000, { audible: false });
+      const { engine, events } = makeEngine({
+        FAKE_WB_TUNES_FILE: tunes,
+        FAKE_WB_SCRIPT: `{"ev":"open","id":"${muted.id}","db":-10}`,
+      }, { groupDwellMs: 1000 });
+      await engine.start(cfg([muted, VHF_B, UHF], { neverHold: true }));
+      await waitFor(() => events.some((e) => e.type === "active" && e.channel.id === muted.id), 1000);
+      engine.alertUnmute(muted.id, 5);
+      const tunesAtOpen = lines(tunes).length;
+      const hopped = await waitFor(() => lines(tunes).length > tunesAtOpen, 2500);
+      await engine.stop();
+      expect(hopped).toBe(true);
+      expect(lines(tunes).join("\n")).not.toContain("alert_unmute");
+    });
+  });
+
   it("scanCoverage: a muted open records quiet, never silent", async () => {
     const tunes = tmpFile("tunes");
     const muted = ch(146_790_000, { audible: false });

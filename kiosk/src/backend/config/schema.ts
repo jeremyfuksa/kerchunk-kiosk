@@ -150,6 +150,10 @@ export const configSchema = z.object({
       .optional(),
     // Dwell per group before hopping to the next (hold-through overrides).
     groupDwellMs: z.number().int().positive().optional(),
+    // Home mode's look per group (#385): short and the same for every group, never held. A lane
+    // needs about 0.6 s after a hop to open (settle, 500 ms warm-up, 100 ms open), so the floor
+    // is 650. Applies on the next switch into home, or with any config PUT while in it.
+    homeDwellMs: z.number().int().min(650).max(10_000).optional(),   // absent = HOME_DWELL_MS (1000)
     // Activity-weighted dwell: each group's quiet dwell (groupDwellMs x bank
     // dwellWeight) is scaled by its recent traffic — factor = clamp((a+1) /
     // (mean+1), minFactor, maxFactor), a = opens decayed with halfLifeMin.
@@ -709,6 +713,9 @@ export const configSchema = z.object({
 export type Channel = z.infer<typeof channelSchema>;
 export type Bank = NonNullable<z.infer<typeof configSchema>["banks"]>[number];
 export type Config = z.infer<typeof configSchema>;
+
+/** Home mode's group dwell when config.scan.homeDwellMs is absent (#385). */
+export const HOME_DWELL_MS = 1_000;
 
 export function defaultConfig(): Config {
   return {

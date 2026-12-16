@@ -24,8 +24,9 @@ import power from "lucide-static/icons/power.svg?raw";
 import refresh from "lucide-static/icons/refresh-cw.svg?raw";
 import bell from "lucide-static/icons/bell-ring.svg?raw";
 import map from "lucide-static/icons/map.svg?raw";
+import home from "lucide-static/icons/house.svg?raw";
 // speaker reuses volume-2; speakerOff reuses volume-x
-const ICONS = { log, radio, tune, library, system, play, stop, skip, weather, cb, hf, pause, lockout, volume, volumeOff, close, external, chevron, trash, plus, check, power, refresh, bell, map, speaker: volume, speakerOff: volumeOff } as const;
+const ICONS = { log, radio, tune, library, system, play, stop, skip, weather, cb, hf, pause, lockout, volume, volumeOff, close, external, chevron, trash, plus, check, power, refresh, bell, map, home, speaker: volume, speakerOff: volumeOff } as const;
 export type IconName = keyof typeof ICONS;
 
 export function ico(name: IconName, cls = "kc-ico"): string {
