@@ -1,0 +1,37 @@
+// The link-down shell is served from /usr/local/lib on the display laptop, not
+// built by vite, so it carries its own copy of the wall tokens it uses. This
+// pins that copy to tokens.css, and holds the shell to the wall's heat rules
+// and to working with no network.
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { readProps } from "./cssTokens.js";
+
+const SHELL_CSS = "scripts/display-client/shell/shell.css";
+const SHARED = [
+  "--kc-ground", "--kc-ink", "--kc-dim", "--kc-mute", "--kc-k-warning",
+  "--kc-k-clock", "--kc-k-date",
+  "--kc-k-down-title", "--kc-k-down-since", "--kc-k-down-body", "--kc-k-down-foot",
+];
+
+describe("display shell tokens", () => {
+  const wall = readProps("src/frontend/tokens.css");
+  const shell = readProps(SHELL_CSS);
+
+  it.each(SHARED)("%s matches tokens.css", (name) => {
+    expect(wall[name], `${name} missing from tokens.css`).toBeDefined();
+    expect(shell[name]).toBe(wall[name]);
+  });
+
+  it("has the approved down-screen sizes", () => {
+    expect(wall["--kc-k-down-title"]).toBe("6.5rem");
+    expect(wall["--kc-k-down-since"]).toBe("2.125rem");
+    expect(wall["--kc-k-down-body"]).toBe("1.625rem");
+    expect(wall["--kc-k-down-foot"]).toBe("1.125rem");
+  });
+
+  it("fetches nothing from the network and never animates", () => {
+    const css = readFileSync(SHELL_CSS, "utf8");
+    expect(css).not.toMatch(/https?:\/\//);
+    expect(css).not.toMatch(/backdrop-filter|animation|transition/);
+  });
+});

@@ -93,6 +93,10 @@ def make_server(port: int, shell_dir: str, state: LinkState, config: dict) -> ht
     root = os.path.realpath(shell_dir)
 
     class Handler(http.server.BaseHTTPRequestHandler):
+        def do_HEAD(self):  # noqa: N802
+            self._head_only = True
+            self.do_GET()
+
         def do_GET(self):  # noqa: N802
             path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
             if path == "/status":
@@ -114,7 +118,8 @@ def make_server(port: int, shell_dir: str, state: LinkState, config: dict) -> ht
             if no_store:
                 self.send_header("Cache-Control", "no-store")
             self.end_headers()
-            self.wfile.write(body)
+            if not getattr(self, "_head_only", False):
+                self.wfile.write(body)
 
         def log_message(self, *a):
             pass

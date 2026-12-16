@@ -143,6 +143,12 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertIn(b"shell", body)
 
+    def test_head_is_supported(self):
+        req = urllib.request.Request(self.base + "/", method="HEAD")
+        with urllib.request.urlopen(req, timeout=2) as r:
+            self.assertEqual(r.status, 200)
+            self.assertEqual(r.read(), b"")
+
     def test_binds_loopback_only(self):
         self.assertEqual(self.srv.server_address[0], "127.0.0.1")
 
