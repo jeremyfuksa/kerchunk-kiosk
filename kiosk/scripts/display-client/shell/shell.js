@@ -2,11 +2,13 @@
 // the link-down screen once it hasn't for KIOSK_DOWN_AFTER seconds. The shell
 // server (shell_server.py) does the probing; this only reads /status.
 // Spec: docs/superpowers/specs/2026-12-15-link-down-screen-design.md
-import { copyFor, formatClock, hostOf, nextView } from "./view.js";
+import { copyFor, formatClock, hostOf, nextTickIn, nextView, settledCopyFor, settleFor } from "./view.js";
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const wall = /** @type {HTMLIFrameElement} */ ($("wall"));
 const down = $("down");
+const full = $("full");
+const settled = $("settled");
 
 let view = null;
 let status = null;
@@ -22,6 +24,10 @@ function load(url) {
 function render() {
   if (!view || !status) return;
   const now = new Date();
+  const spot = settleFor(view, status, now.getTime());
+  if (spot) return renderSettled(now, spot);
+  settled.hidden = true;
+  full.hidden = false;
   const copy = copyFor(view, hostOf(status.kioskUrl), now);
   if (!copy) return;
   const clock = formatClock(now);
@@ -34,6 +40,26 @@ function render() {
   $("foot").textContent = copy.foot;
 }
 
+// The settled card (burn-in): fill it, measure it, and put it at its spot in
+// the free area (viewport less a 2rem margin less the card). No transition:
+// it jumps.
+function renderSettled(now, spot) {
+  const copy = settledCopyFor(view, hostOf(status.kioskUrl), now);
+  if (!copy) return;
+  $("stime").textContent = copy.time;
+  $("sdate").textContent = copy.date;
+  $("sline").textContent = copy.line;
+  $("snext").textContent = copy.next;
+  full.hidden = true;
+  settled.hidden = false;
+  settled.style.opacity = String(Math.min(100, Math.max(10, status.settledLight ?? 72)) / 100);
+  const margin = 2 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const freeW = Math.max(0, window.innerWidth - 2 * margin - settled.offsetWidth);
+  const freeH = Math.max(0, window.innerHeight - 2 * margin - settled.offsetHeight);
+  settled.style.left = `${Math.round(margin + spot.fx * freeW)}px`;
+  settled.style.top = `${Math.round(margin + spot.fy * freeH)}px`;
+}
+
 function apply() {
   if (view.kind === "up" && status) {
     if (shownUrl !== status.kioskUrl || view.reloadOnUp) load(status.kioskUrl);
@@ -43,8 +69,8 @@ function apply() {
     // Unload the frozen page: no stale wall, no CPU/heat, fresh load on return.
     if (shownUrl !== null) { wall.src = "about:blank"; shownUrl = null; }
     wall.hidden = true;
+    down.hidden = false; // before render: the settled card is measured to place it
     render();
-    down.hidden = false;
   } else {
     // starting: plain ground until the threshold says otherwise.
     wall.hidden = true;
@@ -64,12 +90,13 @@ async function poll() {
   setTimeout(poll, (status?.probeIntervalS ?? 5) * 1000);
 }
 
-// The clock and the minute count are the only things that change while the
-// screen is up: re-render once a minute, on the minute.
-function tickEachMinute() {
+// The clock, the minute count and (once settled) the card's spot are the only
+// things that change while the screen is up: re-render on the minute, and on
+// each KIOSK_SETTLED_MOVE boundary if that comes sooner.
+function tick() {
   render();
-  setTimeout(tickEachMinute, 60_000 - (Date.now() % 60_000) + 50);
+  setTimeout(tick, nextTickIn(Date.now(), status?.settledMoveS ?? 60) + 50);
 }
 
 poll();
-tickEachMinute();
+tick();

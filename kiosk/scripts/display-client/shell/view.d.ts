@@ -11,6 +11,12 @@ export interface Status {
   probeIntervalS: number;
   kioskUrl: string;
   now: number;
+  /** seconds on the full screen before the card settles (KIOSK_SETTLE_AFTER) */
+  settleAfterS: number;
+  /** the settled card's opacity, percent (KIOSK_SETTLED_LIGHT) */
+  settledLight: number;
+  /** seconds between the card's jumps (KIOSK_SETTLED_MOVE) */
+  settledMoveS: number;
 }
 
 export interface View {
@@ -29,3 +35,10 @@ export function copyFor(
   host: string,
   now: Date,
 ): { title: [string, string]; since: string; next: string; foot: string } | null;
+export function settleFor(view: View, status: Status, nowMs: number): { slot: number; fx: number; fy: number } | null;
+export function settledCopyFor(
+  view: View,
+  host: string,
+  now: Date,
+): { time: string; date: string; line: string; next: string } | null;
+export function nextTickIn(nowMs: number, moveS: number): number;

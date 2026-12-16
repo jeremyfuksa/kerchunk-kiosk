@@ -242,7 +242,9 @@ It installs two units, with the runtime files in `/usr/local/lib/kerchunk-displa
   frame while the Pi answers. After `KIOSK_DOWN_AFTER` seconds without an
   answer it covers the wall with **No link to kiosk**: when it was last up,
   how long ago, and what to check. From boot it says **No link to kiosk yet**
-  until the Pi has answered once. When the Pi answers again the dashboard
+  until the Pi has answered once. After `KIOSK_SETTLE_AFTER` (10 minutes) the screen
+  settles into a dimmer clock card that says the same thing and jumps to a new
+  spot each minute, so nothing burns into the TV. When the Pi answers again the dashboard
   loads fresh by itself. "Down since" lives in the shell server, so it
   survives a Chromium restart; a reboot resets it.
 
@@ -263,6 +265,10 @@ Chromium process ... on another computer". With no Chromium running, delete
 - `KIOSK_PROBE_INTERVAL`: seconds between probes (default 5)
 - `KIOSK_DOWN_AFTER`: seconds without an answer before the screen shows (default 15)
 - `KIOSK_SHELL_PORT`: the loopback port for the shell page (default 8090)
+- `KIOSK_SETTLE_AFTER`: seconds the full screen shows before it settles into a
+  small clock card, against burn-in (default 600)
+- `KIOSK_SETTLED_LIGHT`: the settled card's brightness, percent 1–100 (default 72)
+- `KIOSK_SETTLED_MOVE`: seconds between the settled card's jumps to a new spot (default 60)
 
 Edit, then `sudo systemctl restart kerchunk-display-shell`. The setup script
 never overwrites an existing knob file. It removes only the obsolete

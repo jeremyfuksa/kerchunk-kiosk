@@ -1,7 +1,7 @@
 // Link-down screen view logic (display-only client).
 // Spec: docs/superpowers/specs/2026-12-15-link-down-screen-design.md
 import { describe, expect, it } from "vitest";
-import { copyFor, formatClock, formatDuration, hostOf, nextView } from "../scripts/display-client/shell/view.js";
+import { copyFor, formatClock, formatDuration, hostOf, nextTickIn, nextView, settledCopyFor, settleFor } from "../scripts/display-client/shell/view.js";
 import type { Status, View } from "../scripts/display-client/shell/view.js";
 
 const MIN = 60_000;
@@ -10,6 +10,7 @@ function status(over: Partial<Status>): Status {
   return {
     lastProbeOk: true, everUp: true, lastUpAt: 0, startedAt: 0, failStartedAt: null,
     downAfterS: 15, probeIntervalS: 5, kioskUrl: "http://kiosk.local:8080/dashboard", now: 0,
+    settleAfterS: 600, settledLight: 72, settledMoveS: 60,
     ...over,
   };
 }
@@ -106,5 +107,102 @@ describe("copyFor", () => {
   it("no copy while up or starting", () => {
     expect(copyFor({ kind: "up", since: null, blipSince: null, reloadOnUp: false }, "kiosk.local", now)).toBeNull();
     expect(copyFor({ kind: "starting", since: null, blipSince: null, reloadOnUp: false }, "kiosk.local", now)).toBeNull();
+  });
+});
+
+// Addendum: settling against burn-in (option C, card C2).
+describe("settleFor", () => {
+  const down: View = { kind: "down", since: 1_000_000, blipSince: null, reloadOnUp: false };
+  const s = status({});
+
+  it("stays full-screen until KIOSK_SETTLE_AFTER has passed since the view's since", () => {
+    expect(settleFor(down, s, 1_000_000 + 600_000 - 1)).toBeNull();
+    expect(settleFor(down, s, 1_000_000 + 600_000)).not.toBeNull();
+  });
+
+  it("settles the boot state from when the screen started", () => {
+    const boot: View = { kind: "boot", since: 5_000, blipSince: null, reloadOnUp: false };
+    expect(settleFor(boot, s, 5_000 + 599_999)).toBeNull();
+    expect(settleFor(boot, s, 5_000 + 600_000)).not.toBeNull();
+  });
+
+  it("falls back to the default knobs when /status lacks them (older server)", () => {
+    const old = { ...s } as Partial<Status>;
+    delete old.settleAfterS; delete old.settledMoveS; delete old.settledLight;
+    expect(settleFor(down, old as Status, 1_000_000 + 599_999)).toBeNull();
+    const spot = settleFor(down, old as Status, 1_000_000 + 600_000)!;
+    expect(Number.isFinite(spot.slot) && Number.isFinite(spot.fx) && Number.isFinite(spot.fy)).toBe(true);
+  });
+
+  it("never settles while up or starting", () => {
+    expect(settleFor({ kind: "up", since: null, blipSince: null, reloadOnUp: false }, s, 1e12)).toBeNull();
+    expect(settleFor({ kind: "starting", since: null, blipSince: null, reloadOnUp: false }, s, 1e12)).toBeNull();
+  });
+
+  it("changes spot on KIOSK_SETTLED_MOVE wall-clock boundaries", () => {
+    const t = 1_800_000_000_000; // a minute boundary
+    const a = settleFor(down, s, t)!;
+    expect(settleFor(down, s, t + 59_999)).toEqual(a);
+    expect(settleFor(down, s, t + 60_000)!.slot).toBe(a.slot + 1);
+    const fast = status({ settledMoveS: 30 });
+    expect(settleFor(down, fast, t + 30_000)!.slot).toBe(settleFor(down, fast, t)!.slot + 1);
+  });
+
+  it("jumps at least a third of the free area each time, and stays inside it", () => {
+    const t0 = 1_800_000_000_000;
+    let prev = settleFor(down, s, t0)!;
+    for (let i = 1; i <= 200; i++) {
+      const cur = settleFor(down, s, t0 + i * 60_000)!;
+      for (const v of [cur.fx, cur.fy]) {
+        expect(v).toBeGreaterThanOrEqual(0);
+        expect(v).toBeLessThanOrEqual(1);
+      }
+      const far = Math.abs(cur.fx - prev.fx) >= 1 / 3 || Math.abs(cur.fy - prev.fy) >= 1 / 3;
+      expect(far, `slot ${cur.slot} too close to ${prev.slot}`).toBe(true);
+      prev = cur;
+    }
+  });
+
+  it("does not repeat the same spots every lap", () => {
+    const t0 = 1_800_000_000_000;
+    const a = settleFor(down, s, t0)!;
+    const b = settleFor(down, s, t0 + 8 * 60_000)!; // same cell, one lap later
+    expect([a.fx, a.fy]).not.toEqual([b.fx, b.fy]);
+  });
+});
+
+describe("settledCopyFor", () => {
+  const now = new Date(2026, 11, 15, 20, 47);
+  it("down: clock first, then how long", () => {
+    const since = new Date(2026, 11, 15, 18, 42).getTime();
+    expect(settledCopyFor({ kind: "down", since, blipSince: null, reloadOnUp: false }, "kiosk.local", now)).toEqual({
+      time: "8:47 PM",
+      date: "Tue, Dec 15",
+      line: "No link to kiosk for 2 hours 5 minutes",
+      next: "Check the Pi at kiosk.local.",
+    });
+  });
+  it("boot: the 'yet' line", () => {
+    const since = new Date(2026, 11, 15, 19, 11).getTime();
+    const c = settledCopyFor({ kind: "boot", since, blipSince: null, reloadOnUp: false }, "kiosk.local", now)!;
+    expect(c.line).toBe("No link to kiosk yet, trying since 7:11 PM");
+    expect(c.next).toBe("Check the Pi at kiosk.local.");
+  });
+  it("nothing while up", () => {
+    expect(settledCopyFor({ kind: "up", since: null, blipSince: null, reloadOnUp: false }, "kiosk.local", now)).toBeNull();
+  });
+});
+
+describe("nextTickIn", () => {
+  const t = 1_800_000_000_000; // a minute boundary
+  it("waits for the next minute when moves are a minute apart", () => {
+    expect(nextTickIn(t + 20_000, 60)).toBe(40_000);
+  });
+  it("wakes at the next move boundary when that comes first", () => {
+    expect(nextTickIn(t + 20_000, 30)).toBe(10_000);
+    expect(nextTickIn(t + 40_000, 30)).toBe(20_000);
+  });
+  it("never returns zero on a boundary", () => {
+    expect(nextTickIn(t, 60)).toBe(60_000);
   });
 });

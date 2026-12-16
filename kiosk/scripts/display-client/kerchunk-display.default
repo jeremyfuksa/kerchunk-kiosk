@@ -15,3 +15,10 @@
 
 # Loopback port the shell page is served on (both units read it).
 #KIOSK_SHELL_PORT=8090
+
+# Burn-in: after this many seconds the full "No link" screen settles into a
+# small clock card that jumps to a new spot every KIOSK_SETTLED_MOVE seconds,
+# at KIOSK_SETTLED_LIGHT percent brightness.
+#KIOSK_SETTLE_AFTER=600
+#KIOSK_SETTLED_LIGHT=72
+#KIOSK_SETTLED_MOVE=60

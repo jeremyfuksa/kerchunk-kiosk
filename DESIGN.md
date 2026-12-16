@@ -367,8 +367,10 @@ from the kiosk Faceplate work, spec 2026-10-01): pill 1.25rem · date 1.25rem ·
 glass meta 1.25rem · glass name 3.25rem · alert title 3.1rem · clock 4rem ·
 glass frequency 6.25rem (the largest thing on the wall) · service head 10rem.
 The display client's link-down screen (spec 2026-12-15-link-down-screen)
-adds four steps: down title 6.5rem · down since 2.125rem · down body 1.625rem ·
-down foot 1.125rem (`--kc-k-down-*`). It is served from the display laptop, not
+adds seven steps: down title 6.5rem · down since 2.125rem · down body 1.625rem ·
+down foot 1.125rem, and for the settled card it shrinks to after
+10 minutes (against burn-in): down clock 7rem · down line 2rem · down small
+1.375rem (`--kc-k-down-*`). It is served from the display laptop, not
 built by vite, so its CSS copies them; a drift test keeps the copy honest.
 
 ### Named rules

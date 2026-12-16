@@ -4,6 +4,8 @@ Run from the repo root:
     python3 -m unittest discover -s kiosk/scripts/display-client -p 'test_*.py' -v
 """
 import http.server
+import contextlib
+import io
 import json
 import os
 import sys
@@ -157,6 +159,27 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(code, 404)
         code, _, _ = self._get("/%2e%2e/shell_server.py")
         self.assertEqual(code, 404)
+
+
+class PageConfigTests(unittest.TestCase):
+    """What the page is told in /status: the probe knobs plus the settle knobs."""
+
+    def test_defaults(self):
+        cfg = ss.page_config({})
+        self.assertEqual(cfg, {"downAfterS": 15, "probeIntervalS": 5.0,
+                               "kioskUrl": "http://kiosk.local:8080/dashboard",
+                               "settleAfterS": 600, "settledLight": 72, "settledMoveS": 60})
+
+    def test_settle_knobs_from_env(self):
+        cfg = ss.page_config({"KIOSK_SETTLE_AFTER": "30", "KIOSK_SETTLED_LIGHT": "50",
+                              "KIOSK_SETTLED_MOVE": "20"})
+        self.assertEqual((cfg["settleAfterS"], cfg["settledLight"], cfg["settledMoveS"]), (30, 50, 20))
+
+    def test_light_over_100_falls_back(self):
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            cfg = ss.page_config({"KIOSK_SETTLED_LIGHT": "150"})
+        self.assertEqual(cfg["settledLight"], 72)
+        self.assertIn("KIOSK_SETTLED_LIGHT", err.getvalue())
 
 
 class NotifyTests(unittest.TestCase):

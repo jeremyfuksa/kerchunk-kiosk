@@ -11,6 +11,7 @@ const SHARED = [
   "--kc-ground", "--kc-ink", "--kc-dim", "--kc-mute", "--kc-k-warning",
   "--kc-k-clock", "--kc-k-date",
   "--kc-k-down-title", "--kc-k-down-since", "--kc-k-down-body", "--kc-k-down-foot",
+  "--kc-k-down-clock", "--kc-k-down-line", "--kc-k-down-small",
 ];
 
 describe("display shell tokens", () => {
@@ -27,6 +28,12 @@ describe("display shell tokens", () => {
     expect(wall["--kc-k-down-since"]).toBe("2.125rem");
     expect(wall["--kc-k-down-body"]).toBe("1.625rem");
     expect(wall["--kc-k-down-foot"]).toBe("1.125rem");
+  });
+
+  it("has the approved settled-card sizes (C2)", () => {
+    expect(wall["--kc-k-down-clock"]).toBe("7rem");
+    expect(wall["--kc-k-down-line"]).toBe("2rem");
+    expect(wall["--kc-k-down-small"]).toBe("1.375rem");
   });
 
   it("keeps tabular figures off the down-since sentence", () => {

@@ -120,6 +120,9 @@
   --kc-k-down-since: 2.125rem; /* "Down since 6:42 PM, 14 minutes" */
   --kc-k-down-body: 1.625rem;  /* the next step */
   --kc-k-down-foot: 1.125rem;  /* "This screen is fine…" */
+  --kc-k-down-clock: 7rem;     /* settled card (burn-in): the clock leads */
+  --kc-k-down-line: 2rem;      /* settled card: "No link to kiosk for 2 hours 5 minutes" */
+  --kc-k-down-small: 1.375rem; /* settled card: date, and the next step */
   --kc-grow-ms: 420ms;         /* pill → glass on a hit */
   --kc-release-ms: 360ms;      /* glass → pill on release */
   --kc-sweep-ms: 4500ms;       /* one pass of the idle sweep tick */

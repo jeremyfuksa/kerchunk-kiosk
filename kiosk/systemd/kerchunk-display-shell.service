@@ -26,6 +26,9 @@ Environment=KIOSK_URL=http://kiosk.local:8080/dashboard
 Environment=KIOSK_PROBE_INTERVAL=5
 Environment=KIOSK_DOWN_AFTER=15
 Environment=KIOSK_SHELL_PORT=8090
+Environment=KIOSK_SETTLE_AFTER=600
+Environment=KIOSK_SETTLED_LIGHT=72
+Environment=KIOSK_SETTLED_MOVE=60
 EnvironmentFile=-/etc/default/kerchunk-display
 ExecStart=/usr/bin/python3 /usr/local/lib/kerchunk-display/shell_server.py
 Restart=always

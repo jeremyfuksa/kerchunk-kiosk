@@ -16,6 +16,9 @@
   --kc-k-down-since: 2.125rem;
   --kc-k-down-body: 1.625rem;
   --kc-k-down-foot: 1.125rem;
+  --kc-k-down-clock: 7rem;
+  --kc-k-down-line: 2rem;
+  --kc-k-down-small: 1.375rem;
 }
 
 @font-face {
@@ -107,4 +110,37 @@ html, body {
   margin: 0;
   font-size: var(--kc-k-down-foot);
   color: var(--kc-mute);
+}
+
+/* After KIOSK_SETTLE_AFTER (spec addendum, card C2): the clock leads, the
+   problem follows in amber. shell.js sets its spot (left/top, in px) and its
+   opacity (KIOSK_SETTLED_LIGHT); it jumps, it never slides. */
+.settled {
+  position: absolute;
+  left: 2rem;
+  top: 2rem;
+  white-space: nowrap;
+}
+.settled__time {
+  font-size: var(--kc-k-down-clock);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.settled__date {
+  margin-top: 0.5rem;
+  font-size: var(--kc-k-down-small);
+  font-weight: 500;
+  color: var(--kc-dim);
+}
+.settled__line {
+  margin: 1.625rem 0 0;
+  font-size: var(--kc-k-down-line);
+  font-weight: 700;
+  color: var(--kc-k-warning);
+}
+.settled__next {
+  margin: 0.5rem 0 0;
+  font-size: var(--kc-k-down-small);
+  color: var(--kc-dim);
 }

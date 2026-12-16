@@ -95,3 +95,63 @@ export function copyFor(view, host, now) {
   }
   return null;
 }
+
+// ── Settling against burn-in (spec addendum, option C, card C2) ──────────────
+
+// The 8 outer cells of a 3×3 grid (index = row*3 + col), in an order where
+// consecutive cells (and the wrap back to the first) are never neighbours:
+// each differs by 2 in column or row, so every jump crosses a third of the
+// free area. The centre is left out because it neighbours every cell.
+const CELLS = [0, 5, 6, 1, 8, 3, 2, 7];
+
+/** Deterministic [0, 1) pair from an integer (splitmix32-style). */
+function jitter(n) {
+  let h = (n ^ 0x9e3779b9) >>> 0;
+  const next = () => {
+    h = (h + 0x6d2b79f5) >>> 0;
+    let t = h;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return [next(), next()];
+}
+
+/**
+ * Where the settled card sits, or null while the full screen shows.
+ * fx/fy are fractions of the free area (viewport less margin less card).
+ * @param {View} view @param {Status} status @param {number} nowMs
+ * @returns {{ slot: number, fx: number, fy: number } | null}
+ */
+export function settleFor(view, status, nowMs) {
+  if ((view.kind !== "down" && view.kind !== "boot") || view.since === null) return null;
+  // Defaults match the shell unit's, for a page served by an older server.
+  if (nowMs - view.since < (status.settleAfterS ?? 600) * 1000) return null;
+  const slot = Math.floor(nowMs / ((status.settledMoveS ?? 60) * 1000));
+  const cell = CELLS[((slot % CELLS.length) + CELLS.length) % CELLS.length];
+  const [jx, jy] = jitter(slot);
+  return { slot, fx: ((cell % 3) + jx) / 3, fy: (Math.floor(cell / 3) + jy) / 3 };
+}
+
+/**
+ * The settled card's copy (C2: clock first).
+ * @param {View} view @param {string} host @param {Date} now
+ * @returns {{ time: string, date: string, line: string, next: string } | null}
+ */
+export function settledCopyFor(view, host, now) {
+  if ((view.kind !== "down" && view.kind !== "boot") || view.since === null) return null;
+  const line = view.kind === "down"
+    ? `No link to kiosk for ${formatDuration(now.getTime() - view.since)}`
+    : `No link to kiosk yet, trying since ${formatClock(new Date(view.since)).time}`;
+  return { ...formatClock(now), line, next: `Check the Pi at ${host}.` };
+}
+
+/**
+ * ms until the next re-render: the next minute (clock, duration) or the next
+ * move boundary, whichever comes first. Never 0.
+ * @param {number} nowMs @param {number} moveS @returns {number}
+ */
+export function nextTickIn(nowMs, moveS) {
+  const until = (period) => period - (nowMs % period);
+  return Math.min(until(60_000), until(moveS * 1000));
+}

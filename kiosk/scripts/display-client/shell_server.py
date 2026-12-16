@@ -15,6 +15,9 @@ Knobs (env; set in /etc/default/kerchunk-display, defaults in the unit):
   KIOSK_DOWN_AFTER      seconds without an answer before the screen shows (15)
   KIOSK_SHELL_PORT      loopback port          (8090)
   KIOSK_SHELL_DIR       static files           (/usr/local/lib/kerchunk-display/shell)
+  KIOSK_SETTLE_AFTER    seconds on the full screen before it settles into the card (600)
+  KIOSK_SETTLED_LIGHT   the settled card's brightness, percent, 1-100 (72)
+  KIOSK_SETTLED_MOVE    seconds between the settled card's jumps (60)
 """
 import http.server
 import json
@@ -141,24 +144,37 @@ def sd_notify(message: str) -> None:
         s.sendall(message.encode())
 
 
-def _env_num(name: str, default, cast):
-    raw = os.environ.get(name)
+def _env_num(name: str, default, cast, env=None, most=None):
+    raw = (os.environ if env is None else env).get(name)
     if raw is None or raw == "":
         return default
     try:
         val = cast(raw)
-        if val > 0:
+        if val > 0 and (most is None or val <= most):
             return val
     except ValueError:
         pass
-    print(f"[shell] {name}={raw!r} is not a positive number; using {default}", file=sys.stderr, flush=True)
+    limit = "a positive number" if most is None else f"a number from 1 to {most}"
+    print(f"[shell] {name}={raw!r} is not {limit}; using {default}", file=sys.stderr, flush=True)
     return default
 
 
+def page_config(env) -> dict:
+    """The knobs the page reads from /status (spec, and its burn-in addendum)."""
+    return {
+        "downAfterS": _env_num("KIOSK_DOWN_AFTER", 15, int, env),
+        "probeIntervalS": _env_num("KIOSK_PROBE_INTERVAL", 5.0, float, env),
+        "kioskUrl": env.get("KIOSK_URL") or "http://kiosk.local:8080/dashboard",
+        "settleAfterS": _env_num("KIOSK_SETTLE_AFTER", 600, int, env),
+        "settledLight": _env_num("KIOSK_SETTLED_LIGHT", 72, int, env, most=100),
+        "settledMoveS": _env_num("KIOSK_SETTLED_MOVE", 60, int, env),
+    }
+
+
 def main() -> None:
-    url = os.environ.get("KIOSK_URL") or "http://kiosk.local:8080/dashboard"
-    interval = _env_num("KIOSK_PROBE_INTERVAL", 5.0, float)
-    down_after = _env_num("KIOSK_DOWN_AFTER", 15, int)
+    config = page_config(os.environ)
+    url = config["kioskUrl"]
+    interval = config["probeIntervalS"]
     port = _env_num("KIOSK_SHELL_PORT", 8090, int)
     shell_dir = os.environ.get("KIOSK_SHELL_DIR") or "/usr/local/lib/kerchunk-display/shell"
     timeout = min(4.0, interval * 0.8)
@@ -176,8 +192,7 @@ def main() -> None:
             time.sleep(interval)
 
     threading.Thread(target=loop, daemon=True).start()
-    srv = make_server(port, shell_dir, state,
-                      {"downAfterS": down_after, "probeIntervalS": interval, "kioskUrl": url})
+    srv = make_server(port, shell_dir, state, config)
     sd_notify("READY=1")
     print(f"[shell] serving {shell_dir} on 127.0.0.1:{port}, probing {url} every {interval}s", flush=True)
     srv.serve_forever()

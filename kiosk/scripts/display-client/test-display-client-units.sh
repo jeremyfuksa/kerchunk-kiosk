@@ -29,7 +29,8 @@ check "shell restarts always" "body '$SHELL_UNIT' | grep -qx 'Restart=always'"
 check "shell signals ready once bound (Type=notify)" "body '$SHELL_UNIT' | grep -qx 'Type=notify'"
 check "shell runs the installed server" \
   "body '$SHELL_UNIT' | grep -qx 'ExecStart=/usr/bin/python3 /usr/local/lib/kerchunk-display/shell_server.py'"
-for kv in KIOSK_URL=http://kiosk.local:8080/dashboard KIOSK_PROBE_INTERVAL=5 KIOSK_DOWN_AFTER=15 KIOSK_SHELL_PORT=8090; do
+for kv in KIOSK_URL=http://kiosk.local:8080/dashboard KIOSK_PROBE_INTERVAL=5 KIOSK_DOWN_AFTER=15 KIOSK_SHELL_PORT=8090 \
+          KIOSK_SETTLE_AFTER=600 KIOSK_SETTLED_LIGHT=72 KIOSK_SETTLED_MOVE=60; do
   check "shell default $kv" "body '$SHELL_UNIT' | grep -qx 'Environment=$kv'"
 done
 for u in "$SHELL_UNIT" "$DISPLAY_UNIT"; do
@@ -58,7 +59,8 @@ check "cursor park is PartOf kerchunk-display.service" \
   "body '$PARK_UNIT' | grep -qx 'PartOf=kerchunk-display.service'"
 
 check "defaults file no longer sets KIOSK_WAIT_INTERVAL" "! grep -q KIOSK_WAIT_INTERVAL '$DEFAULTS'"
-for kv in KIOSK_PROBE_INTERVAL=5 KIOSK_DOWN_AFTER=15 KIOSK_SHELL_PORT=8090; do
+for kv in KIOSK_PROBE_INTERVAL=5 KIOSK_DOWN_AFTER=15 KIOSK_SHELL_PORT=8090 \
+          KIOSK_SETTLE_AFTER=600 KIOSK_SETTLED_LIGHT=72 KIOSK_SETTLED_MOVE=60; do
   check "defaults file documents #$kv" "grep -qx '#$kv' '$DEFAULTS'"
 done
 
