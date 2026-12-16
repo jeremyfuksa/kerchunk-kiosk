@@ -22,3 +22,9 @@
 #KIOSK_SETTLE_AFTER=600
 #KIOSK_SETTLED_LIGHT=72
 #KIOSK_SETTLED_MOVE=60
+
+# Crash recovery (#379): the dashboard beats every 15 s. With no beat for
+# KIOSK_FRAME_STALE seconds while the Pi answers, the page reloads it. A reload
+# that doesn't help doubles the wait, up to KIOSK_FRAME_MAX_WAIT seconds.
+#KIOSK_FRAME_STALE=60
+#KIOSK_FRAME_MAX_WAIT=1800

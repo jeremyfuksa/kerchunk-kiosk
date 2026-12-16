@@ -18,6 +18,9 @@ Knobs (env; set in /etc/default/kerchunk-display, defaults in the unit):
   KIOSK_SETTLE_AFTER    seconds on the full screen before it settles into the card (600)
   KIOSK_SETTLED_LIGHT   the settled card's brightness, percent, 1-100 (72)
   KIOSK_SETTLED_MOVE    seconds between the settled card's jumps (60)
+  KIOSK_FRAME_STALE     seconds without a beat from the dashboard before the
+                        page reloads its frame (60; the dashboard beats every 15)
+  KIOSK_FRAME_MAX_WAIT  longest wait between reloads while they keep failing (1800)
 """
 import http.server
 import json
@@ -115,6 +118,16 @@ def make_server(port: int, shell_dir: str, state: LinkState, config: dict) -> ht
             self._send(200, _TYPES.get(os.path.splitext(full)[1], "application/octet-stream"), body,
                        no_store=full.endswith(".html"))
 
+        def do_POST(self):  # noqa: N802
+            path = urllib.parse.urlsplit(self.path).path
+            if path != "/frame-reloaded":
+                return self._send(404, "text/plain; charset=utf-8", b"not found")
+            length = min(int(self.headers.get("Content-Length") or 0), 32)
+            quiet = self.rfile.read(length).decode("ascii", "replace").strip()
+            secs = quiet if quiet.isdigit() else "?"
+            print(f"[shell] dashboard silent for {secs}s; reloaded the frame", flush=True)
+            self._send(204, "text/plain; charset=utf-8", b"")
+
         def _send(self, code, ctype, body, no_store=False):
             self.send_response(code)
             self.send_header("Content-Type", ctype)
@@ -168,6 +181,8 @@ def page_config(env) -> dict:
         "settleAfterS": _env_num("KIOSK_SETTLE_AFTER", 600, int, env),
         "settledLight": _env_num("KIOSK_SETTLED_LIGHT", 72, int, env, most=100),
         "settledMoveS": _env_num("KIOSK_SETTLED_MOVE", 60, int, env),
+        "frameStaleS": _env_num("KIOSK_FRAME_STALE", 60, int, env),
+        "frameMaxWaitS": _env_num("KIOSK_FRAME_MAX_WAIT", 1800, int, env),
     }
 
 

@@ -2,7 +2,10 @@
 // the link-down screen once it hasn't for KIOSK_DOWN_AFTER seconds. The shell
 // server (shell_server.py) does the probing; this only reads /status.
 // Spec: docs/superpowers/specs/2026-12-15-link-down-screen-design.md
-import { copyFor, formatClock, hostOf, nextTickIn, nextView, settledCopyFor, settleFor, splitClock } from "./view.js";
+import {
+  copyFor, formatClock, frameBeat, frameLoaded, frameReloaded, frameStale, frameWatchStart,
+  hostOf, nextTickIn, nextView, settledCopyFor, settleFor, splitClock,
+} from "./view.js";
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const wall = /** @type {HTMLIFrameElement} */ ($("wall"));
@@ -15,10 +18,36 @@ let status = null;
 let loadStartedAt = null;
 let shownUrl = null; // what the iframe currently holds (null = blank)
 
+// Frame watch (#379, view.js): reload the dashboard when its beats stop.
+const FRAME_CHECK_MS = 5000;
+const staleMs = () => (status?.frameStaleS ?? 60) * 1000;
+const maxWaitMs = () => (status?.frameMaxWaitS ?? 1800) * 1000;
+let watch = frameWatchStart(staleMs());
+
 function load(url) {
   wall.src = url;
   shownUrl = url;
   loadStartedAt = Date.now();
+  watch = frameLoaded(watch, loadStartedAt);
+}
+
+// Only the framed dashboard's own messages count: e.source is checked, not
+// the message's say-so.
+window.addEventListener("message", (e) => {
+  if (e.source !== wall.contentWindow || e.data?.type !== "kerchunk-beat") return;
+  watch = frameBeat(watch, Date.now(), staleMs());
+});
+
+function checkFrame() {
+  const now = Date.now();
+  if (view?.kind === "up" && status && shownUrl !== null && frameStale(watch, now)) {
+    const quietS = Math.round((now - Math.max(watch.lastBeatAt ?? 0, watch.loadAt ?? 0)) / 1000);
+    // Tell the shell server first, so the reload shows in its journal.
+    fetch("/frame-reloaded", { method: "POST", body: String(quietS) }).catch(() => {});
+    load(status.kioskUrl);
+    watch = frameReloaded(watch, now, maxWaitMs());
+  }
+  setTimeout(checkFrame, FRAME_CHECK_MS);
 }
 
 function render() {
@@ -104,3 +133,4 @@ function tick() {
 
 poll();
 tick();
+checkFrame();

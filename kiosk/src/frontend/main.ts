@@ -52,10 +52,16 @@ loadFonts(page);
 // backend restarts kerchunk-display when the local wall's beats stop. Keep it
 // well under config.wallWatchdog.staleMs (60 s). Not from the admin: it isn't
 // a wall surface and shouldn't vouch for one.
+// Framed by the wall client's shell (#379, scripts/display-client/shell), the
+// beat also goes to the parent page, which reloads the frame if beats stop:
+// the backend's watchdog only counts loopback beats, so it can't help a
+// remote wall.
 const HEARTBEAT_MS = 15_000;
 if (page !== "admin") {
+  const framed = window.parent !== window;
   const beat = () => requestAnimationFrame(() => {
     fetch("/api/kiosk/heartbeat", { method: "POST" }).catch(() => { /* backend down: nothing to tell */ });
+    if (framed) window.parent.postMessage({ type: "kerchunk-beat" }, "*");
   });
   beat();
   setInterval(beat, HEARTBEAT_MS);
