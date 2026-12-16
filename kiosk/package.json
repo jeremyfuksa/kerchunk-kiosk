@@ -23,7 +23,7 @@
   "dependencies": {
     "h5wasm": "0.10.3",
     "lucide-static": "^1.17.0",
-    "ws": "^8.18.0",
+    "ws": "^8.23.0",
     "zod": "^4.6.6"
   },
   "devDependencies": {
