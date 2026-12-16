@@ -48,7 +48,8 @@ sudo apt-get update
 # multimon-ng: the weather helper's SAME decoder (#374).
 # shairport-sync: the AirPlay receiver, spawned by the backend (src/backend/airplay.ts).
 # curl: also shairport-sync's play/stop hooks back into the backend.
-sudo apt-get install -y rtl-sdr multimon-ng alsa-utils curl ca-certificates shairport-sync \
+# rsync: the install step below, and deploy.sh.
+sudo apt-get install -y rtl-sdr multimon-ng alsa-utils curl ca-certificates shairport-sync rsync \
   cmake pkg-config libfftw3-dev nlohmann-json3-dev libasound2-dev librtlsdr-dev
 if [ "$WITH_DISPLAY" -eq 1 ]; then
   # wlrctl: warps cage's compositor cursor into the corner (the display unit's
@@ -122,7 +123,13 @@ echo "[setup] Building the app (using whatever node is on PATH for the build)...
 
 echo "[setup] Installing to $INSTALL_DIR..."
 sudo mkdir -p "$INSTALL_DIR"
-sudo cp -r "$REPO_DIR/dist" "$REPO_DIR/package.json" "$REPO_DIR/node_modules" "$INSTALL_DIR/"
+# rsync, as deploy.sh does, not cp: rsync writes each file to a temp name and
+# renames it into place. cp overwrites in place, which fails with "Text file
+# busy" on kerchunk-dsp when setup is re-run while the backend is running.
+# --delete drops files a previous build left behind.
+sudo rsync -a --delete "$REPO_DIR/dist/" "$INSTALL_DIR/dist/"
+sudo rsync -a --delete "$REPO_DIR/node_modules/" "$INSTALL_DIR/node_modules/"
+sudo cp "$REPO_DIR/package.json" "$INSTALL_DIR/package.json"
 sudo chown -R kerchunk:kerchunk "$INSTALL_DIR"
 
 echo "[setup] Preparing state dir $STATE_DIR..."
@@ -188,7 +195,10 @@ if [ "$WITH_DISPLAY" -eq 1 ]; then
 fi
 
 sudo systemctl daemon-reload
-sudo systemctl enable --now kerchunk-kiosk.service
+# restart, not enable --now: on a re-run the backend is already up, and
+# enable --now would leave it running the old build.
+sudo systemctl enable kerchunk-kiosk.service
+sudo systemctl restart kerchunk-kiosk.service
 if [ "$WITH_DISPLAY" -eq 1 ]; then
   # Enable the local display only if a screen is attached; safe to enable anyway.
   sudo systemctl enable --now kerchunk-display.service || true
