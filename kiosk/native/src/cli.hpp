@@ -23,6 +23,8 @@ struct Cli {
   std::string iq_file, tune_json, audio_out, same_out;
   bool realtime = false;
   bool speaker_released = false;   // --speaker-released: spawn without the card (another player has it)
+  std::string fftw_wisdom;   // --fftw-wisdom PATH: saved FFTW plans (fft_plan.hpp); empty = plan inline
+  std::string fftw_learn;    // --fftw-learn SPEC: measure these sizes into --fftw-wisdom, then exit
 };
 bool parse_cli(int argc, const char* const* argv, Cli& out, std::string& err);
 }  // namespace kc

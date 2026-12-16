@@ -6,11 +6,13 @@
 #include <spawn.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
+#include <stdlib.h>
 #include <unistd.h>
 
 #include <atomic>
 #include <chrono>
 #include <csignal>
+#include <cstdio>
 #include <cstring>
 #include <future>
 #include <memory>
@@ -609,7 +611,12 @@ TEST(spy_helper_exits_3_when_the_peer_goes_silent) {
   posix_spawn_file_actions_addopen(&a, 1, "/dev/null", O_WRONLY, 0);
   posix_spawn_file_actions_addopen(&a, 2, "/dev/null", O_WRONLY, 0);
   const std::string addr = "127.0.0.1:" + std::to_string(f.port());
-  const char* args[] = {KC_DSP_BIN, "--spyserver", addr.c_str(), "--lanes", "2", nullptr};
+  // A wisdom path, as the backend passes: without one the helper plans inline with FFTW_MEASURE,
+  // which takes ~50 s on a Pi 4. With one it starts on quick plans and measures in the background.
+  char wdir[] = "/tmp/kc-spy-wisdom-XXXXXX";
+  CHECK(::mkdtemp(wdir) != nullptr);
+  const std::string wisdom = std::string(wdir) + "/fftw-wisdom";
+  const char* args[] = {KC_DSP_BIN, "--spyserver", addr.c_str(), "--lanes", "2", "--fftw-wisdom", wisdom.c_str(), nullptr};
   pid_t pid = -1;
   CHECK(::posix_spawn(&pid, KC_DSP_BIN, &a, nullptr, const_cast<char* const*>(args), environ) == 0);
   posix_spawn_file_actions_destroy(&a);
@@ -626,6 +633,8 @@ TEST(spy_helper_exits_3_when_the_peer_goes_silent) {
   ::close(in[1]);
   CHECK(exited && WIFEXITED(status) && WEXITSTATUS(status) == 3);
   CHECK(el > kc::SPY_STALL_S - 0.2);   // not the USB limit: a Wi-Fi burst must not end the helper
+  std::remove(wisdom.c_str());   // only there if the background measure finished before the stall
+  ::rmdir(wdir);
 }
 
 TEST(spy_source_stop_is_prompt_while_streaming) {

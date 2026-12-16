@@ -552,6 +552,21 @@ describe("WidebandEngine", () => {
       expect(lines(plainArgs)[0] ?? "").not.toContain("--ssb-gain-db");
     });
 
+    it("passes fftwWisdomPath as --fftw-wisdom; omits it when unset", async () => {
+      const args = tmpFile("args");
+      const { engine } = makeEngine({ FAKE_WB_ARGS_FILE: args }, { fftwWisdomPath: "/var/lib/kerchunk-kiosk/fftw-wisdom" });
+      await engine.start(cfg([VHF_A]));
+      await waitFor(() => lines(args).length >= 1, 1000);
+      await engine.stop();
+      expect(lines(args)[0] ?? "").toContain("--fftw-wisdom /var/lib/kerchunk-kiosk/fftw-wisdom");
+      const plainArgs = tmpFile("args");
+      const plain = makeEngine({ FAKE_WB_ARGS_FILE: plainArgs });
+      await plain.engine.start(cfg([VHF_A]));
+      await waitFor(() => lines(plainArgs).length >= 1, 1000);
+      await plain.engine.stop();
+      expect(lines(plainArgs)[0] ?? "").not.toContain("--fftw-wisdom");
+    });
+
     it("passes the radio's ppm as --ppm; omits it when 0 or unset", async () => {
       const args = tmpFile("args");
       const { engine } = makeEngine({ FAKE_WB_ARGS_FILE: args }, { ppm: -12 });

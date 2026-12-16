@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "fft_plan.hpp"
+
 namespace kc {
 
 CloseCall::CloseCall(int rate) : rate_(rate), every_(rate / CC_FPS), since_(rate / CC_FPS), win_(CC_FFT), acc_(CC_FFT, 0.f) {
@@ -12,7 +14,7 @@ CloseCall::CloseCall(int rate) : rate_(rate), every_(rate / CC_FPS), since_(rate
   }
   in_.reset(fftwf_alloc_complex(CC_FFT));
   out_.reset(fftwf_alloc_complex(CC_FFT));
-  plan_.reset(fftwf_plan_dft_1d(CC_FFT, in_.get(), out_.get(), FFTW_FORWARD, FFTW_MEASURE));
+  plan_.reset(fft_plan_1d(CC_FFT, in_.get(), out_.get(), FFTW_FORWARD));
 }
 
 void CloseCall::reset(double center_hz) {

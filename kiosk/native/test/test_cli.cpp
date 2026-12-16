@@ -192,3 +192,28 @@ TEST(cli_speaker_released_flag) {
   CHECK(parse({"--sink", "plughw:CARD=PCH,DEV=0", "--speaker-released"}, r, err));
   CHECK(r.speaker_released);
 }
+
+TEST(cli_fftw_wisdom_path) {
+  kc::Cli c;
+  std::string err;
+  CHECK(parse({"--lanes", "2"}, c, err));
+  CHECK(c.fftw_wisdom.empty());
+  kc::Cli w;
+  CHECK(parse({"--fftw-wisdom", "/var/lib/kerchunk-kiosk/fftw-wisdom"}, w, err));
+  CHECK(w.fftw_wisdom == "/var/lib/kerchunk-kiosk/fftw-wisdom");
+  kc::Cli e;
+  CHECK(!parse({"--fftw-wisdom", ""}, e, err));
+  kc::Cli m;
+  CHECK(!parse({"--fftw-wisdom"}, m, err));
+}
+
+TEST(cli_fftw_learn_spec) {
+  kc::Cli c;
+  std::string err;
+  CHECK(parse({"--fftw-wisdom", "/tmp/w", "--fftw-learn", "6144f,128b,2048fi"}, c, err));
+  CHECK(c.fftw_learn == "6144f,128b,2048fi");
+  for (const char* bad : {"", "6144", "f", "6144x", "1f", "6144f,", "12345678f"}) {
+    kc::Cli b;
+    CHECK(!parse({"--fftw-learn", bad}, b, err));
+  }
+}
