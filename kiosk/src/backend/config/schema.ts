@@ -421,6 +421,12 @@ export const configSchema = z.object({
       spaceWeatherPoorKp: z.number().min(0).max(9).default(7),
       spaceWeatherFairFlux: z.number().min(0).max(400).default(80),
     }).prefault({}),
+    // The Sleeve (AirPlay on the wall, #391). A new track shows the full Sleeve this long, map paused,
+    // then it shrinks to a small credit in the bottom-right corner and the stage underneath runs.
+    // 0 = straight to the credit. Read at page load: PUT /api/config, then POST /api/kiosk/reload.
+    sleeve: z.object({
+      fullMs: z.number().int().min(0).max(120_000).default(5_000),
+    }).prefault({}),
     // Weather Glass layer (frontend/map/glassLayer.ts). Reaches the wall on
     // its next load: PUT /api/config, then POST /api/kiosk/reload.
     glass: z.object({

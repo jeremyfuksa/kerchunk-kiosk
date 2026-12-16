@@ -1,7 +1,9 @@
-// The Sleeve: AirPlay's stage on the wall (picked 2026-12-02 from three mockups). While a phone
-// plays, the map pauses and the wall shows the cover, the track, and one quiet line about the
-// radio. Pure, like cbView/hfView: the key holds everything drawn, so the DOM changes only when
-// the track (or the radio line's minute) does. Nothing on it moves on its own.
+// The Sleeve: AirPlay's stage on the wall (picked 2026-12-02 from three mockups). A new track
+// shows the full Sleeve for `display.sleeve.fullMs`, map paused: the cover, the track, and one quiet
+// line about the radio. Then it shrinks to a small credit in the bottom-right corner (#391, picked
+// 2026-12-16 on the TV) and whatever stage is underneath runs. Pure, like cbView/hfView: the key
+// holds everything drawn, so the DOM changes only when the track (or the radio line's minute)
+// does. Nothing on it moves on its own; the cover moves once, between its two spots.
 import { esc } from "../lib/format.js";
 import type { AirplayDto } from "../lib/api.js";
 import icoDisc from "lucide-static/icons/disc-3.svg?raw";
@@ -16,6 +18,9 @@ export interface SleeveInput {
 export interface SleeveView {
   /** Changes only with the track or the cover (a rebuild). */
   key: string;
+  /** The track alone, without the cover: a new one is announced with the full Sleeve. Art that
+   *  arrives after its track's title is not a new track. */
+  announce: string;
   title: string;
   artist: string;
   album: string;
@@ -48,20 +53,59 @@ export function sleeveView(i: SleeveInput): SleeveView {
     : "Scanner listening quietly";
   // The radio line changes every minute and is patched in place, so it stays out of the key:
   // a rebuild would reload the cover.
-  return { key: JSON.stringify([title, artist, album, art]), title, artist, album, art, radio };
+  return { key: JSON.stringify([title, artist, album, art]), announce: JSON.stringify([title, artist, album]), title, artist, album, art, radio };
 }
 
-export function sleeveHtml(v: SleeveView): string {
-  const cover = v.art
-    ? `<img class="kc-sleeve__cover" src="${esc(v.art)}" alt="">`
-    : `<div class="kc-sleeve__cover kc-sleeve__cover--none" aria-hidden="true">${icoDisc}</div>`;
-  return `${cover}
-    <div class="kc-sleeve__text">
-      <div class="kc-sleeve__title">${esc(v.title)}</div>
+export const SLEEVE_DEFAULTS = { fullMs: 5_000 };
+
+export type SleevePhase = "off" | "full" | "credit";
+
+/** Which track the wall last announced, and until when the full Sleeve shows.
+ *  `key` undefined: this page hasn't seen AirPlay's state yet. "" = nothing playing. */
+export interface SleeveClock { key: string | undefined; fullUntil: number }
+export const SLEEVE_CLOCK_START: SleeveClock = { key: undefined, fullUntil: 0 };
+
+/** A new track (or playback starting) gets the full Sleeve for `fullMs`. A page that loads
+ *  mid-song goes straight to the credit: the song isn't new to the room. */
+export function advanceSleeve(c: SleeveClock, on: boolean, announce: string, now: number, fullMs: number): SleeveClock {
+  if (!on) return c.key === "" ? c : { key: "", fullUntil: 0 };
+  if (announce === c.key) return c;
+  if (c.key === undefined) return { key: announce, fullUntil: 0 };
+  return { key: announce, fullUntil: now + fullMs };
+}
+
+export function sleevePhase(c: SleeveClock, on: boolean, now: number): SleevePhase {
+  if (!on) return "off";
+  return now < c.fullUntil ? "full" : "credit";
+}
+
+/** Mounted once while AirPlay plays. The cover is one element that moves between the full
+ *  Sleeve and the credit; its picture is swapped in place, so a new track never empties it. */
+export function sleeveFrameHtml(): string {
+  return `<div class="kc-sleeve__wash"></div>
+    <div class="kc-sleeve__text"></div>
+    <div class="kc-sleeve__radio"><i aria-hidden="true">●</i> <span></span></div>
+    <div class="kc-sleeve__credit"></div>
+    <div class="kc-sleeve__cover"></div>`;
+}
+
+/** What goes inside the cover: the picture, or the plain tile when the phone sends none. */
+export function sleeveCoverHtml(art: string | null): string {
+  return art
+    ? `<img src="${esc(art)}" alt="">`
+    : `<div class="kc-sleeve__none" aria-hidden="true">${icoDisc}</div>`;
+}
+
+export function sleeveTextHtml(v: SleeveView): string {
+  return `<div class="kc-sleeve__title">${esc(v.title)}</div>
       ${v.artist ? `<div class="kc-sleeve__artist">${esc(v.artist)}</div>` : ""}
-      ${v.album ? `<div class="kc-sleeve__album">${esc(v.album)}</div>` : ""}
-    </div>
-    <div class="kc-sleeve__radio"><i aria-hidden="true">●</i> <span>${esc(v.radio)}</span></div>`;
+      ${v.album ? `<div class="kc-sleeve__album">${esc(v.album)}</div>` : ""}`;
+}
+
+/** The credit: title and artist only. The album stays on the full Sleeve. */
+export function sleeveCreditHtml(v: SleeveView): string {
+  return `<div class="kc-sleeve__ct">${esc(v.title)}</div>
+      ${v.artist ? `<div class="kc-sleeve__ca"><i aria-hidden="true">●</i>${esc(v.artist)}</div>` : ""}`;
 }
 
 /** The still wash behind the cover: a gradient between the cover's two strongest colours,

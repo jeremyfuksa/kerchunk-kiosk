@@ -37,7 +37,10 @@ import { subsolar, sunAltitude } from "./sun.js";
 import { CB_ALL, CB_NAMES_DEFAULT, cbDefaultChannels } from "../../backend/config/cb.js";
 import { DEFAULT_LANES_PER_GROUP } from "../../backend/config/engineDefaults.js";
 import type { MapHandle } from "../map/map.js";
-import { sleeveHtml, sleeveOn, sleeveView, washFromPixels } from "./sleeveView.js";
+import {
+  advanceSleeve, SLEEVE_CLOCK_START, SLEEVE_DEFAULTS, sleeveCoverHtml, sleeveCreditHtml, sleeveFrameHtml, sleeveOn,
+  sleevePhase, sleeveTextHtml, sleeveView, washFromPixels, type SleevePhase, type SleeveView,
+} from "./sleeveView.js";
 import "./dashboard.css";
 
 export interface NowPlaying { freq: number; alphaTag: string; tags?: readonly string[]; }
@@ -542,52 +545,109 @@ export function renderDashboard(root: HTMLElement): void {
       .catch(() => { /* the dial fills from live events */ });
   }, Number.POSITIVE_INFINITY);
 
-  // ── The Sleeve: AirPlay's stage (sleeveView.ts). Up while a phone plays; the map pauses
-  // under it. Read on each "airplay" WS event through the sequential lane, and once a minute
-  // as a fallback, so a missed event can't leave the wall stuck on a finished song.
+  // ── The Sleeve: AirPlay on the wall (sleeveView.ts). A new track shows the full Sleeve with
+  // the map paused, then it shrinks to a credit in the bottom-right corner and the stage
+  // underneath runs (#391). Read on each "airplay" WS event through the sequential lane, and once
+  // a minute as a fallback, so a missed event can't leave the wall stuck on a finished song.
   const sleeveEl = root.querySelector<HTMLElement>("#sleeve")!;
   let airplay: AirplayDto | null = null;
-  let apOn = false;
+  let apOn = false;                       // the FULL Sleeve is up: the map pauses under it
+  let apPhase: SleevePhase = "off";
+  let sleeveClock = SLEEVE_CLOCK_START;
+  let sleeveFullMs = SLEEVE_DEFAULTS.fullMs;
+  let sleeveTimer: ReturnType<typeof setTimeout> | undefined;
   let sleeveKey = "";
-  let sleeveArt: string | null | undefined;   // undefined = nothing drawn yet
-  function setSleeve(on: boolean): void {
-    if (on === apOn) return;
-    apOn = on;
-    dashEl.classList.toggle("sleeveStage", on);
-    sleeveEl.setAttribute("aria-hidden", String(!on));
-    syncMap();
-    if (!on) { sleeveKey = ""; sleeveArt = undefined; sleeveEl.innerHTML = ""; }
+  let sleeveArt: string | null | undefined;   // undefined = no cover drawn yet
+  let sleeveArtWant: string | null | undefined;
+  void api.getConfig().then((cfg) => {
+    sleeveFullMs = cfg.display?.sleeve?.fullMs ?? SLEEVE_DEFAULTS.fullMs;
+  }).catch(() => { /* default stands */ });
+  function sleeveNow(): SleeveView {
+    const top = state.log[0];
+    return sleeveView({ airplay, lastHeard: top ? { alphaTag: top.alphaTag, ts: top.ts } : null, now: Date.now() });
+  }
+  function syncSleeve(): void {
+    const on = sleeveOn(airplay);
+    const now = Date.now();
+    sleeveClock = advanceSleeve(sleeveClock, on, on ? sleeveNow().announce : "", now, sleeveFullMs);
+    const phase = sleevePhase(sleeveClock, on, now);
+    clearTimeout(sleeveTimer);
+    if (phase === "full") sleeveTimer = setTimeout(syncSleeve, sleeveClock.fullUntil - now + 20);
+    if (phase !== apPhase) {
+      const cover = sleeveEl.querySelector<HTMLElement>(".kc-sleeve__cover");
+      const from = cover && apPhase !== "off" ? cover.getBoundingClientRect() : null;
+      apPhase = phase;
+      apOn = phase === "full";
+      dashEl.classList.toggle("sleeveStage", phase === "full");
+      dashEl.classList.toggle("sleeveCredit", phase === "credit");
+      sleeveEl.setAttribute("aria-hidden", String(phase === "off"));
+      syncMap();
+      if (phase === "off") {
+        sleeveKey = ""; sleeveArt = undefined; sleeveArtWant = undefined; sleeveEl.innerHTML = "";
+      } else {
+        paintSleeve();
+        if (from) moveCover(from);
+      }
+    }
     schedule();
   }
+  /** The cover's one move, between the full Sleeve and the credit: it is drawn at its new spot,
+   *  then slid there from the old one. Transform only, about a second, once per change. */
+  function moveCover(from: DOMRect): void {
+    const el = sleeveEl.querySelector<HTMLElement>(".kc-sleeve__cover");
+    if (!el) return;
+    const to = el.getBoundingClientRect();
+    if (!to.width || !from.width) return;
+    el.style.transition = "none";
+    el.style.transform = `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})`;
+    void el.offsetWidth;
+    el.style.transition = "";
+    el.style.transform = "";
+  }
   poller.poll("airplay", () => api.getAirplay()
-    .then((a) => { airplay = a; setSleeve(sleeveOn(a)); schedule(); })
+    .then((a) => { airplay = a; syncSleeve(); })
     .catch(() => { /* keep what's showing; the next event or minute retries */ }), 60_000);
   function paintSleeve(): void {
-    const top = state.log[0];
-    const v = sleeveView({ airplay, lastHeard: top ? { alphaTag: top.alphaTag, ts: top.ts } : null, now: Date.now() });
-    if (v.key === sleeveKey) {
-      const line = sleeveEl.querySelector<HTMLElement>(".kc-sleeve__radio span");
-      if (line && line.textContent !== v.radio) line.textContent = v.radio;
-      return;
-    }
+    const v = sleeveNow();
+    if (!sleeveEl.firstElementChild) sleeveEl.innerHTML = sleeveFrameHtml();
+    const line = sleeveEl.querySelector<HTMLElement>(".kc-sleeve__radio span");
+    if (line && line.textContent !== v.radio) line.textContent = v.radio;
+    if (v.key === sleeveKey) return;
     sleeveKey = v.key;
-    sleeveEl.innerHTML = sleeveHtml(v);
-    if (v.art === sleeveArt) return;
-    sleeveArt = v.art;
-    sleeveEl.style.removeProperty("--sleeve-a");
-    sleeveEl.style.removeProperty("--sleeve-b");
-    const img = sleeveEl.querySelector<HTMLImageElement>("img");
-    // The wash is painted once per picture from a 12 px sample of it: no blur, no filter.
-    img?.addEventListener("load", () => {
+    sleeveEl.querySelector(".kc-sleeve__text")!.innerHTML = sleeveTextHtml(v);
+    sleeveEl.querySelector(".kc-sleeve__credit")!.innerHTML = sleeveCreditHtml(v);
+    if (v.art === sleeveArtWant) return;
+    sleeveArtWant = v.art;
+    const cover = sleeveEl.querySelector<HTMLElement>(".kc-sleeve__cover")!;
+    if (v.art === null) { showCover(cover, null, null); return; }
+    // The new picture replaces the old one only once it has loaded, so a track change never
+    // flashes an empty cover. The wash is painted once per picture from a 12 px sample of it.
+    const want = v.art;
+    const img = new Image();
+    img.alt = "";
+    img.addEventListener("load", () => {
+      if (sleeveArtWant !== want || !sleeveEl.contains(cover)) return;
       const c = document.createElement("canvas");
       c.width = c.height = 12;
       const g = c.getContext("2d", { willReadFrequently: true });
-      if (!g) return;
-      g.drawImage(img, 0, 0, 12, 12);
-      const w = washFromPixels(g.getImageData(0, 0, 12, 12).data, 12, 12);
-      sleeveEl.style.setProperty("--sleeve-a", w.a);
-      sleeveEl.style.setProperty("--sleeve-b", w.b);
+      let wash: { a: string; b: string } | null = null;
+      if (g) { g.drawImage(img, 0, 0, 12, 12); wash = washFromPixels(g.getImageData(0, 0, 12, 12).data, 12, 12); }
+      showCover(cover, img, wash);
     }, { once: true });
+    img.src = want;
+  }
+  function showCover(cover: HTMLElement, img: HTMLImageElement | null, wash: { a: string; b: string } | null): void {
+    const art = img ? img.getAttribute("src") : null;
+    if (art === sleeveArt && sleeveArt !== undefined) return;
+    sleeveArt = art;
+    if (img) cover.replaceChildren(img); else cover.innerHTML = sleeveCoverHtml(null);
+    if (wash) {
+      sleeveEl.style.setProperty("--sleeve-a", wash.a);
+      sleeveEl.style.setProperty("--sleeve-b", wash.b);
+    } else {
+      sleeveEl.style.removeProperty("--sleeve-a");
+      sleeveEl.style.removeProperty("--sleeve-b");
+    }
   }
 
   const logEl = root.querySelector<HTMLElement>("#logList")!;
@@ -749,7 +809,7 @@ export function renderDashboard(root: HTMLElement): void {
     paintLog();
     if (cbOn) paintCb();
     if (hfOn) paintHf();
-    if (apOn) paintSleeve();
+    if (apPhase !== "off") paintSleeve();
   }
 
   // Under the full-screen map layout the Recent log is display:none — skip the
