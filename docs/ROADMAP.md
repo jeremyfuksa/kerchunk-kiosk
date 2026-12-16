@@ -980,9 +980,11 @@ throttling, which a bare CPU% gauge would hide.
   `transcribe` flag, admin UI, and the appliance venv — because its only real
   cost was CPU/heat on the 2014 chassis (the very thing the efficiency review
   flags) for a feature the operator never enabled. Don't re-pitch.
-- **Remote audio streaming.** Stream the live demod to a phone/browser
-  (Icecast-style) — the old "home base Wi-Fi mode" from the vision doc. Lets the
-  operator listen away from the kiosk.
+- **Remote audio streaming — tried, then REMOVED 2026-11-03 (PR #350).**
+  Streamed the live demod to a phone or browser (the admin's "listen here"), the
+  old "home base Wi-Fi mode" from the vision doc. Removed because it was never
+  used. Scanner audio comes from the backend's own output; streaming to the
+  browser is out of scope for the Pi move (#372). Don't re-pitch.
 
 ---
 
