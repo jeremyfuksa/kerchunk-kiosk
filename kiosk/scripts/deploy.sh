@@ -19,8 +19,10 @@ INSTALL_DIR=/opt/kerchunk-kiosk
 echo "[deploy] target: $PI_HOST  repo: $PI_REPO"
 
 # Preflight: fail fast (and clearly) if the Pi is unreachable, rather than
-# hanging on the real SSH session below.
-if ! ssh -o BatchMode=yes -o ConnectTimeout=5 "$PI_HOST" true 2>/dev/null; then
+# hanging on the real SSH session below. -n: don't read stdin. Without it, a
+# script fed to bash on stdin (`... | bash`) lost the rest of itself to this
+# ssh, and the deploy stopped silently after the first line.
+if ! ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$PI_HOST" true 2>/dev/null; then
   echo "[deploy] ERROR: cannot reach $PI_HOST over SSH. Is the Pi on and on the LAN?" >&2
   exit 1
 fi
