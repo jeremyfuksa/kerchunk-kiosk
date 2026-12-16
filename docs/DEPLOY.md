@@ -13,8 +13,9 @@ The backend runs on a Raspberry Pi 4 that draws no wall. It runs the radios,
 jack). The wall is a browser on the TV's machine (see "Display-only client"
 below), and `/admin` opens from anywhere on the LAN.
 
-> Until the cut-over (#380) the MacBook still runs everything. Its flow is
-> under "The MacBook appliance (until the cut-over)" below.
+> The MacBook that used to run everything (`kiosk-old`) now only draws the
+> wall on the TV, as a display-only client. Its backend was removed when the
+> Pi took over (#380).
 
 **Provision** from a clone of the repo on the Pi:
 
@@ -65,31 +66,15 @@ flags (#377). The bench ran at 51–57 °C in open air
 `scripts/setup-pi.sh` at the repo root is the old Pi-era bench bootstrap, not
 this setup.
 
-## The MacBook appliance (until the cut-over)
+## The old all-in-one appliance (retired)
 
-The MacBook runs the backend straight from this repo checkout, so a deploy
-is a pull + build + service restart:
-
-```sh
-git pull && (cd kiosk && npm run build) && sudo systemctl restart kerchunk-kiosk
-```
-
-**Only restart the service for backend changes** — the DSP helper restarts
-cheaply, but every restart still interrupts live audio and replays the
-warm-up overlay on the wall. For a frontend-only change:
-
-```sh
-cd kiosk
-npm run build                     # vite does NOT typecheck; the full build does
-curl -X POST localhost:8080/api/kiosk/reload
-```
-
-Two services: `kerchunk-kiosk` (backend) and `kerchunk-display` (the chromium
-wall session). A wedged/stale wall page is fixed with
-`sudo systemctl restart kerchunk-display` — don't bounce the backend for it.
-The post-merge auto-deploy hook is not active here (`core.hooksPath` is
-unset). After the cut-over it stays installed but disabled for a week, as the
-way back, then retires.
+Until 2026-12-16 a MacBook ran the backend straight from a repo checkout and
+drew the wall itself (`setup-kiosk-ubuntu.sh`, units `*-ubuntu*`). Its deploy
+was `git pull && (cd kiosk && npm run build) && sudo systemctl restart
+kerchunk-kiosk`. That machine is now `kiosk-old`, the wall client on the TV,
+and has no backend. Its last state is archived on the Pi
+(`~/kiosk-old-archive/`) and was copied into `/var/lib/kerchunk-kiosk` (#380).
+The sections below that say "MacBook" describe that setup.
 
 ## Engine (kerchunk-dsp)
 
@@ -282,8 +267,9 @@ saved volume/mute when the output moves. An explicit control name disables both.
 
 ## Wall timelapse
 
-MacBook only: it captures the wall the machine draws itself, so a headless
-Pi has nothing to capture.
+Retired with the all-in-one appliance: it captured the wall the machine drew
+itself. The headless Pi has nothing to capture, and the wall client doesn't
+run it.
 
 `kerchunk-timelapse.service` grabs the live wall with `grim` every 30 s into
 `~/timelapse/YYYY-MM-DD/HHMMSS.png` (~0.8 MB, ~0.1 s CPU per frame; grim reads
