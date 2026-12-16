@@ -1,0 +1,148 @@
+/* Link-down shell for the display-only client.
+   Spec: docs/superpowers/specs/2026-12-15-link-down-screen-design.md
+   Served from /usr/local/lib/kerchunk-display/shell by shell_server.py: no
+   vite, so the wall tokens it uses are copied here. test/displayShell.tokens.test.ts
+   keeps this copy equal to src/frontend/tokens.css. Nothing here animates
+   (the wall's heat rules), and nothing loads from the network. */
+:root {
+  --kc-ground: #15191f;
+  --kc-ink: #e6e9ee;
+  --kc-dim: #a4acb7;
+  --kc-mute: #8d96a3;
+  --kc-k-warning: #f2b84b;
+  --kc-k-clock: 4rem;
+  --kc-k-date: 1.25rem;
+  --kc-k-down-title: 6.5rem;
+  --kc-k-down-since: 2.125rem;
+  --kc-k-down-body: 1.625rem;
+  --kc-k-down-foot: 1.125rem;
+  --kc-k-down-clock: 7rem;
+  --kc-k-down-line: 2rem;
+  --kc-k-down-small: 1.375rem;
+}
+
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("fonts/SchibstedGrotesk[wght].ttf") format("truetype");
+  font-weight: 400 900;
+  font-display: block;
+}
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--kc-ground);
+  color: var(--kc-ink);
+  font-family: "Schibsted Grotesk", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  cursor: none;
+}
+
+/* The dashboard, full-viewport. */
+.wall {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--kc-ground);
+}
+
+/* The link-down screen (direction B): covers everything. */
+.down {
+  position: fixed;
+  inset: 0;
+  background: var(--kc-ground);
+}
+
+[hidden] { display: none !important; }
+
+.down__clock {
+  position: absolute;
+  top: 2rem;
+  right: 2.25rem;
+  text-align: right;
+}
+.down__time {
+  font-size: var(--kc-k-clock);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.down__date {
+  margin-top: 0.625rem;
+  font-size: var(--kc-k-date);
+  font-weight: 500;
+  color: var(--kc-dim);
+}
+
+.down__body {
+  position: absolute;
+  left: 6rem;
+  right: 6rem;
+  top: 11.875rem;
+}
+.down__title {
+  margin: 0;
+  font-size: var(--kc-k-down-title);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.01em;
+  color: var(--kc-k-warning);
+}
+.down__since {
+  margin: 1.625rem 0 0;
+  font-size: var(--kc-k-down-since);
+  font-weight: 600;
+}
+.down__next {
+  margin: 1.125rem 0 0;
+  max-width: 46ch;
+  font-size: var(--kc-k-down-body);
+  line-height: 1.4;
+  color: var(--kc-dim);
+}
+.down__foot {
+  position: absolute;
+  left: 6rem;
+  bottom: 2.75rem;
+  margin: 0;
+  font-size: var(--kc-k-down-foot);
+  color: var(--kc-mute);
+}
+
+/* After KIOSK_SETTLE_AFTER (spec addendum, card C2): the clock leads, the
+   problem follows in amber. shell.js sets its spot (left/top, in px) and its
+   opacity (KIOSK_SETTLED_LIGHT); it jumps, it never slides. */
+.settled {
+  position: absolute;
+  left: 2rem;
+  top: 2rem;
+  white-space: nowrap;
+}
+.settled__time {
+  font-size: var(--kc-k-down-clock);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+/* Digits stay tabular (the Tabular Rule); the colon doesn't, or it widens. */
+.settled__colon { font-variant-numeric: normal; }
+.settled__date {
+  margin-top: 0.5rem;
+  font-size: var(--kc-k-down-small);
+  font-weight: 500;
+  color: var(--kc-dim);
+}
+.settled__line {
+  margin: 1.625rem 0 0;
+  font-size: var(--kc-k-down-line);
+  font-weight: 700;
+  color: var(--kc-k-warning);
+}
+.settled__next {
+  margin: 0.5rem 0 0;
+  font-size: var(--kc-k-down-small);
+  color: var(--kc-dim);
+}

@@ -1,0 +1,38 @@
+# Display-ONLY client (part of #379): the link-down shell. A loopback server
+# that probes the backend (KIOSK_URL) and serves the page Chromium opens. The
+# page shows the dashboard in a frame while the Pi answers, and "No link to
+# kiosk" once it hasn't for KIOSK_DOWN_AFTER seconds.
+# Spec: docs/superpowers/specs/2026-12-15-link-down-screen-design.md
+#
+# Knobs: /etc/default/kerchunk-display (EnvironmentFile, optional; the
+# Environment= lines below are the defaults). After editing:
+#   sudo systemctl restart kerchunk-display-shell
+# (restarting the shell restarts the display too: it Requires= the shell).
+#
+# Binds 127.0.0.1 only. Runtime files live in /usr/local/lib/kerchunk-display/.
+# Installed by setup-display-client.sh as
+# /etc/systemd/system/kerchunk-display-shell.service.
+
+[Unit]
+Description=Kerchunk display shell (link probe + link-down page, loopback)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+User=kiosk
+Group=kiosk
+Environment=KIOSK_URL=http://kiosk.local:8080/dashboard
+Environment=KIOSK_PROBE_INTERVAL=5
+Environment=KIOSK_DOWN_AFTER=15
+Environment=KIOSK_SHELL_PORT=8090
+Environment=KIOSK_SETTLE_AFTER=600
+Environment=KIOSK_SETTLED_LIGHT=72
+Environment=KIOSK_SETTLED_MOVE=60
+EnvironmentFile=-/etc/default/kerchunk-display
+ExecStart=/usr/bin/python3 /usr/local/lib/kerchunk-display/shell_server.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=graphical.target

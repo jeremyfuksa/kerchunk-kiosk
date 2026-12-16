@@ -69,3 +69,10 @@ jobs:
 
       - name: Build frontend (vite)
         run: npm run build:frontend
+
+      # The display-only client's shell server (Python stdlib) and the static
+      # checks on its units and setup script. No hardware, no root.
+      - name: Test (display client)
+        run: |
+          python3 -m unittest discover -s scripts/display-client -p 'test_*.py'
+          bash scripts/display-client/test-display-client-units.sh

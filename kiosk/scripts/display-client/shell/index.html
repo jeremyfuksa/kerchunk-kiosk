@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Kerchunk wall</title>
+  <link rel="stylesheet" href="shell.css">
+</head>
+<body>
+  <iframe class="wall" id="wall" title="Kerchunk dashboard" hidden></iframe>
+
+  <section class="down" id="down" hidden aria-live="polite">
+    <div class="down__full" id="full">
+    <div class="down__clock">
+      <div class="down__time" id="time"></div>
+      <div class="down__date" id="date"></div>
+    </div>
+    <div class="down__body">
+      <h1 class="down__title" id="title"><span id="title1"></span><br><span id="title2"></span></h1>
+      <p class="down__since" id="since"></p>
+      <p class="down__next" id="next"></p>
+    </div>
+    <p class="down__foot" id="foot"></p>
+    </div>
+
+    <!-- After KIOSK_SETTLE_AFTER: a small clock card that jumps each minute (burn-in). -->
+    <div class="settled" id="settled" hidden>
+      <div class="settled__time" id="stime"></div>
+      <div class="settled__date" id="sdate"></div>
+      <p class="settled__line" id="sline"></p>
+      <p class="settled__next" id="snext"></p>
+    </div>
+  </section>
+
+  <script type="module" src="shell.js"></script>
+</body>
+</html>
