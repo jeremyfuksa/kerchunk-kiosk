@@ -246,6 +246,30 @@ Notes:
   20 MB (`TXSTATS_MAX_BYTES`, `kiosk/src/backend/engine/txStats.ts`).
   Instrumentation only — it changes no squelch or audio behavior.
 
+## Recorded days for the home view (#384)
+
+`history.db` keeps 30 days (`HistoryStore` `retentionDays`) and prunes daily;
+`reception.db` is never pruned. To keep days for prototyping (#388), copy both
+with SQLite's backup call, which is safe while the backend runs. Never use a
+plain file copy of a live database:
+
+```sh
+D=~/home-view-data/$(date +%F); mkdir -p "$D"
+for db in history reception; do
+  sudo sqlite3 /var/lib/kerchunk-kiosk/$db.db ".backup '$D/$db.db'"
+done
+```
+
+Then, from `kiosk/`, `node scripts/export-day.mjs --history "$D/history.db"
+--reception "$D/reception.db" --list` shows one line per day: events,
+channels, alerts, first sightings and the busiest channel. `--day YYYY-MM-DD
+--out FILE` writes that day as one JSON file (`kerchunk-day/1`) of
+time-ordered events, plus the HF receptions and windows that touch it. Days
+run midnight to midnight in `--tz` (default `America/Chicago`), so they're 23
+or 25 h at the clock changes. Each file carries the data's caveats. **Recorded
+data never goes in this repo: it is public.** Keep it on the Pi or the
+operator's own storage.
+
 ## Audio mixer
 
 Volume and mute drive an ALSA control via `amixer` on `audio.mixerCard`.
