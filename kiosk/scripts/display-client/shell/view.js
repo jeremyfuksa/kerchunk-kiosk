@@ -155,3 +155,13 @@ export function nextTickIn(nowMs, moveS) {
   const until = (period) => period - (nowMs % period);
   return Math.min(until(60_000), until(moveS * 1000));
 }
+
+/**
+ * "9:52 PM" → ["9", ":", "52 PM"], so the page can set the colon in
+ * proportional figures (tabular ones widen it in this font).
+ * @param {string} time @returns {[string, string, string]}
+ */
+export function splitClock(time) {
+  const i = time.indexOf(":");
+  return i < 0 ? [time, "", ""] : [time.slice(0, i), ":", time.slice(i + 1)];
+}

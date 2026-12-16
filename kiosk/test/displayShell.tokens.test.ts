@@ -45,6 +45,12 @@ describe("display shell tokens", () => {
     expect(block).not.toMatch(/tabular-nums/);
   });
 
+  it("sets the settled clock's colon in proportional figures", () => {
+    const css = readFileSync(SHELL_CSS, "utf8");
+    const block = css.match(/\.settled__colon\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(block).toMatch(/font-variant-numeric:\s*normal/);
+  });
+
   it("fetches nothing from the network and never animates", () => {
     const css = readFileSync(SHELL_CSS, "utf8");
     expect(css).not.toMatch(/https?:\/\//);

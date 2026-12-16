@@ -2,7 +2,7 @@
 // the link-down screen once it hasn't for KIOSK_DOWN_AFTER seconds. The shell
 // server (shell_server.py) does the probing; this only reads /status.
 // Spec: docs/superpowers/specs/2026-12-15-link-down-screen-design.md
-import { copyFor, formatClock, hostOf, nextTickIn, nextView, settledCopyFor, settleFor } from "./view.js";
+import { copyFor, formatClock, hostOf, nextTickIn, nextView, settledCopyFor, settleFor, splitClock } from "./view.js";
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const wall = /** @type {HTMLIFrameElement} */ ($("wall"));
@@ -46,7 +46,11 @@ function render() {
 function renderSettled(now, spot) {
   const copy = settledCopyFor(view, hostOf(status.kioskUrl), now);
   if (!copy) return;
-  $("stime").textContent = copy.time;
+  const [h, colon, rest] = splitClock(copy.time);
+  const c = document.createElement("span");
+  c.className = "settled__colon";
+  c.textContent = colon;
+  $("stime").replaceChildren(h, c, rest);
   $("sdate").textContent = copy.date;
   $("sline").textContent = copy.line;
   $("snext").textContent = copy.next;

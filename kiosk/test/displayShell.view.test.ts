@@ -1,7 +1,7 @@
 // Link-down screen view logic (display-only client).
 // Spec: docs/superpowers/specs/2026-12-15-link-down-screen-design.md
 import { describe, expect, it } from "vitest";
-import { copyFor, formatClock, formatDuration, hostOf, nextTickIn, nextView, settledCopyFor, settleFor } from "../scripts/display-client/shell/view.js";
+import { copyFor, formatClock, formatDuration, hostOf, nextTickIn, nextView, settledCopyFor, settleFor, splitClock } from "../scripts/display-client/shell/view.js";
 import type { Status, View } from "../scripts/display-client/shell/view.js";
 
 const MIN = 60_000;
@@ -204,5 +204,14 @@ describe("nextTickIn", () => {
   });
   it("never returns zero on a boundary", () => {
     expect(nextTickIn(t, 60)).toBe(60_000);
+  });
+});
+
+describe("splitClock", () => {
+  // The settled card sets the colon apart: tabular figures in Schibsted Grotesk
+  // widen it, so "9:52 PM" read as "9 : 52 PM" at 7rem on the TV.
+  it("splits at the colon", () => {
+    expect(splitClock("9:52 PM")).toEqual(["9", ":", "52 PM"]);
+    expect(splitClock("12:03 AM")).toEqual(["12", ":", "03 AM"]);
   });
 });

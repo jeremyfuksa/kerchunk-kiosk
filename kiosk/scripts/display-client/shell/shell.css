@@ -127,6 +127,8 @@ html, body {
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
+/* Digits stay tabular (the Tabular Rule); the colon doesn't, or it widens. */
+.settled__colon { font-variant-numeric: normal; }
 .settled__date {
   margin-top: 0.5rem;
   font-size: var(--kc-k-down-small);

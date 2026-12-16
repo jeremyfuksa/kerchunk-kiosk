@@ -42,3 +42,4 @@ export function settledCopyFor(
   now: Date,
 ): { time: string; date: string; line: string; next: string } | null;
 export function nextTickIn(nowMs: number, moveS: number): number;
+export function splitClock(time: string): [string, string, string];
