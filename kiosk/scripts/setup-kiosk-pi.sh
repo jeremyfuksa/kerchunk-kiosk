@@ -38,8 +38,9 @@ STATE_DIR=/var/lib/kerchunk-kiosk
 # Audio sink: the `kerchunk` ALSA device defined in systemd/asound.conf.pi
 # (installed to /etc/asound.conf). On this Pi it routes to the 3.5mm headphone
 # jack — the connected HDMI display reported no audio sink (empty EDID/ELD) and
-# its speakers sounded bad. Set the headphone level with
-# `amixer -c <Headphones-card> sset PCM 65%` then `sudo alsactl store`.
+# its speakers sounded bad. Volume and mute: the admin drives the card's only
+# control, PCM, found by mixerControl "auto" (#376). mixerCard is seeded by name
+# because card indices can swap with the HDMI cards across boots.
 AUDIO_SINK="kerchunk"
 
 echo "[setup] Installing packages ($([ "$WITH_DISPLAY" -eq 1 ] && echo "with local display" || echo headless))..."
@@ -131,7 +132,7 @@ if [ ! -f "$STATE_DIR/config.json" ]; then
 {
   "version": 1,
   "scan": { "sampleRate": 12000, "squelchLevel": 1800, "gain": "auto", "dwellMs": 1500 },
-  "audio": { "sink": "$AUDIO_SINK", "volume": 70, "muted": false },
+  "audio": { "sink": "$AUDIO_SINK", "volume": 70, "muted": false, "mixerCard": "Headphones" },
   "channels": [
     { "id": "noaa", "freq": 162550000, "alphaTag": "NOAA WX", "mode": "nfm", "enabled": true }
   ]
