@@ -216,3 +216,27 @@
   - Restart the stand-in. Within 10 s, screenshot: the stand-in page is back.
 - [ ] **Step 4: Restore.** Set `KIOSK_URL=http://kiosk.local:8080/dashboard` and restart both units (asking first). Expected: the boot state.
 - [ ] **Step 5: Push and open the PR** (body: `Part of #379`, the screenshots described, the pending kiosk.local items). Merge after CI is green, then clean up per CLAUDE.md.
+
+---
+
+### Task 6: Settling against burn-in (spec addendum, card C2)
+
+**Files:**
+- Modify: `kiosk/scripts/display-client/shell/view.js`, `view.d.ts`, `index.html`, `shell.js`, `shell.css`
+- Modify: `kiosk/scripts/display-client/shell_server.py`, `test_shell_server.py`
+- Modify: `kiosk/systemd/kerchunk-display-shell.service`, `kerchunk-display.default`, `test-display-client-units.sh`, `docs/DEPLOY.md`
+- Modify: `kiosk/src/frontend/tokens.css`, `DESIGN.md`, `kiosk/test/displayShell.tokens.test.ts`
+- Test: `kiosk/test/displayShell.view.test.ts`
+
+**Interfaces:**
+- Status gains `settleAfterS: number`, `settledLight: number` (percent), `settledMoveS: number`.
+- `settleFor(view: View, status: Status, nowMs: number): { slot: number, fx: number, fy: number } | null` — null unless down/boot and `nowMs − since ≥ settleAfterS·1000`; `slot = floor(nowMs / (settledMoveS·1000))`; fx, fy in [0, 1].
+- `settledCopyFor(view: View, host: string, now: Date): { time: string, date: string, line: string, next: string } | null`
+- `nextTickIn(nowMs: number, moveS: number): number` — ms to the next minute or move boundary, whichever is first.
+
+- [ ] Failing tests: settleFor null before the threshold, for up/starting, and for a boot view settles from startedAt; consecutive slots land in non-neighbouring cells (|Δcol| = 2 or |Δrow| = 2) for 200 slots; fx, fy always in [0, 1]; same slot → same spot. settledCopyFor down: "No link to kiosk for 2 hours 5 minutes" / "Check the Pi at kiosk.local."; boot: "No link to kiosk yet, trying since 7:11 PM". nextTickIn(…, 60) is the minute boundary; (…, 30) the half minute.
+- [ ] Failing python test: /status carries the three settle keys; env knobs reach it.
+- [ ] Failing token test: `--kc-k-down-clock 7rem`, `--kc-k-down-line 2rem`, `--kc-k-down-small 1.375rem`, shared with the shell.
+- [ ] Failing unit-script checks: the shell unit sets the three defaults; the default file documents them.
+- [ ] Implement; shell.js places the card in px from fx/fy and its measured size, sets opacity from settledLight (clamped 10–100), and ticks with nextTickIn.
+- [ ] Prove on the TV with a stand-in and `KIOSK_SETTLE_AFTER=30`, `KIOSK_SETTLED_MOVE=60`: full screen, then the card, then a jump; recovery from the settled card.

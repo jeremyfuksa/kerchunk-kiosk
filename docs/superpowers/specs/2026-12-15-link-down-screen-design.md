@@ -122,3 +122,42 @@ New wall type steps get named tokens: `--kc-k-down-title` (6.5rem) and `--kc-k-d
 - The DOM and CSS structure, file names under `kiosk/scripts/display-client/`, and the probe timeout value (suggested ≤ 4 s, below the interval).
 - Whether the clock ticks every second or every minute. Every minute, aligned to the boundary, suits the heat rules.
 - The exact duration-string rules beyond the examples above, kept in plain words.
+
+## Addendum: settling, against burn-in (approved: option C, card C2)
+
+The operator raised burn-in: the screen may sit on the TV for hours, and the
+approved layout never moves. Options considered: **A** the whole screen jumps
+each minute, **B** a slow continuous drift (rejected: standing animation),
+**C** the full screen for the first minutes, then a smaller, dimmer card that
+jumps each minute (**picked**). Of two card mockups, **C2 "clock first"** was
+picked over C1 (the same screen shrunk): someone glancing at the TV after the
+first minutes mostly wants the time, and still sees what's wrong in amber.
+
+**When:** once `now − since ≥ KIOSK_SETTLE_AFTER` seconds (default 600), where
+`since` is the view's own since (last up for *down*, screen start for *boot*).
+It lives in the server's clock, so a Chromium restart mid-outage settles at the
+same moment. Before that, the full screen exactly as approved above.
+
+**The settled card (C2), at 1366×768:**
+
+```
+   8:47 PM                                   ← new token --kc-k-down-clock 7rem, 700, tabular, --kc-ink
+   Tue, Dec 15                               ← new token --kc-k-down-small 1.375rem, 500, --kc-dim
+   No link to kiosk for 2 hours 5 minutes    ← new token --kc-k-down-line 2rem, 700, --kc-k-warning
+   Check the Pi at kiosk.local.              ← --kc-k-down-small, --kc-dim
+```
+
+- Boot state line: "No link to kiosk yet, trying since 7:11 PM". Next line is the same.
+- The card is drawn at `KIOSK_SETTLED_LIGHT` percent opacity (default 72).
+- **Movement:** it jumps (no sliding, no transition) every `KIOSK_SETTLED_MOVE`
+  seconds (default 60), on wall-clock boundaries. Spots come from the 8 outer
+  cells of a 3×3 grid over the free area (viewport less a 2rem margin, less
+  the card's size), visited in an order where consecutive cells are never
+  neighbours, so each jump moves at least a third of the free area on one
+  axis; a deterministic jitter inside the cell keeps the pattern from
+  repeating exactly. The clock rides inside the card, so nothing stays put.
+- Nothing else changes: no animation, no transition, no network.
+
+**Knobs** (in `/etc/default/kerchunk-display`, defaults in the shell unit,
+passed to the page in `/status`): `KIOSK_SETTLE_AFTER=600`,
+`KIOSK_SETTLED_LIGHT=72`, `KIOSK_SETTLED_MOVE=60`.
