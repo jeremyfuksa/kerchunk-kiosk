@@ -79,7 +79,8 @@ check "setup never restarts services" \
 
 if command -v systemd-analyze >/dev/null && [ -f "$DISPLAY_UNIT" ]; then
   out="$(systemd-analyze verify "$DISPLAY_UNIT" "$SHELL_UNIT" "$PARK_UNIT" 2>&1 \
-    | grep -v -e 'is not executable: No such file' -e 'Command .* is not executable' -e 'not found' )"
+    | grep -v -e 'is not executable: No such file' -e 'Command .* is not executable' -e 'not found' \
+    | grep -e 'kerchunk-' )"  # only our units: CI runners warn about their own (xfs_scrub, walinuxagent)
   check "systemd-analyze verify (ignoring not-yet-installed paths)" "[ -z \"\$out\" ]"
   [ -n "$out" ] && echo "$out"
 fi
