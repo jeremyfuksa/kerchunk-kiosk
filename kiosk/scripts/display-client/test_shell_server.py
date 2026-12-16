@@ -140,6 +140,29 @@ class ServerTests(unittest.TestCase):
                                      "downAfterS", "probeIntervalS", "kioskUrl", "now"})
         self.assertEqual(data["kioskUrl"], "http://kiosk.local:8080/dashboard")
 
+    def test_frame_reloaded_is_logged(self):
+        req = urllib.request.Request(self.base + "/frame-reloaded", data=b"75", method="POST")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            with urllib.request.urlopen(req, timeout=2) as r:
+                self.assertEqual(r.status, 204)
+        self.assertIn("dashboard silent for 75s; reloaded the frame", out.getvalue())
+
+    def test_frame_reloaded_ignores_junk_body(self):
+        req = urllib.request.Request(self.base + "/frame-reloaded", data=b"rm -rf /", method="POST")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            with urllib.request.urlopen(req, timeout=2) as r:
+                self.assertEqual(r.status, 204)
+        self.assertIn("silent for ?s", out.getvalue())
+
+    def test_other_posts_are_404(self):
+        req = urllib.request.Request(self.base + "/status", data=b"", method="POST")
+        try:
+            urllib.request.urlopen(req, timeout=2)
+            self.fail("expected 404")
+        except urllib.error.HTTPError as e:
+            with e:
+                self.assertEqual(e.code, 404)
+
     def test_root_serves_index(self):
         code, _, body = self._get("/")
         self.assertEqual(code, 200)
@@ -168,7 +191,8 @@ class PageConfigTests(unittest.TestCase):
         cfg = ss.page_config({})
         self.assertEqual(cfg, {"downAfterS": 15, "probeIntervalS": 5.0,
                                "kioskUrl": "http://kiosk.local:8080/dashboard",
-                               "settleAfterS": 600, "settledLight": 72, "settledMoveS": 60})
+                               "settleAfterS": 600, "settledLight": 72, "settledMoveS": 60,
+                               "frameStaleS": 60, "frameMaxWaitS": 1800})
 
     def test_settle_knobs_from_env(self):
         cfg = ss.page_config({"KIOSK_SETTLE_AFTER": "30", "KIOSK_SETTLED_LIGHT": "50",

@@ -17,6 +17,18 @@ export interface Status {
   settledLight: number;
   /** seconds between the card's jumps (KIOSK_SETTLED_MOVE) */
   settledMoveS: number;
+  /** seconds without a beat from the dashboard before the frame is reloaded (KIOSK_FRAME_STALE) */
+  frameStaleS: number;
+  /** the longest wait between reloads while they keep failing, seconds (KIOSK_FRAME_MAX_WAIT) */
+  frameMaxWaitS: number;
+}
+
+/** The frame watch (#379): see view.js. */
+export interface FrameWatch {
+  armed: boolean;
+  lastBeatAt: number | null;
+  loadAt: number | null;
+  waitMs: number;
 }
 
 export interface View {
@@ -43,3 +55,8 @@ export function settledCopyFor(
 ): { time: string; date: string; line: string; next: string } | null;
 export function nextTickIn(nowMs: number, moveS: number): number;
 export function splitClock(time: string): [string, string, string];
+export function frameWatchStart(staleMs: number): FrameWatch;
+export function frameBeat(w: FrameWatch, now: number, staleMs: number): FrameWatch;
+export function frameLoaded(w: FrameWatch, now: number): FrameWatch;
+export function frameStale(w: FrameWatch, now: number): boolean;
+export function frameReloaded(w: FrameWatch, now: number, maxMs: number): FrameWatch;

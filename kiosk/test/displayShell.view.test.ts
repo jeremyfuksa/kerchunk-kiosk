@@ -1,7 +1,10 @@
 // Link-down screen view logic (display-only client).
 // Spec: docs/superpowers/specs/2026-12-15-link-down-screen-design.md
 import { describe, expect, it } from "vitest";
-import { copyFor, formatClock, formatDuration, hostOf, nextTickIn, nextView, settledCopyFor, settleFor, splitClock } from "../scripts/display-client/shell/view.js";
+import {
+  copyFor, formatClock, formatDuration, frameBeat, frameLoaded, frameReloaded, frameStale, frameWatchStart,
+  hostOf, nextTickIn, nextView, settledCopyFor, settleFor, splitClock,
+} from "../scripts/display-client/shell/view.js";
 import type { Status, View } from "../scripts/display-client/shell/view.js";
 
 const MIN = 60_000;
@@ -10,7 +13,7 @@ function status(over: Partial<Status>): Status {
   return {
     lastProbeOk: true, everUp: true, lastUpAt: 0, startedAt: 0, failStartedAt: null,
     downAfterS: 15, probeIntervalS: 5, kioskUrl: "http://kiosk.local:8080/dashboard", now: 0,
-    settleAfterS: 600, settledLight: 72, settledMoveS: 60,
+    settleAfterS: 600, settledLight: 72, settledMoveS: 60, frameStaleS: 60, frameMaxWaitS: 1800,
     ...over,
   };
 }
@@ -228,5 +231,57 @@ describe("splitClock", () => {
   it("splits at the colon", () => {
     expect(splitClock("9:52 PM")).toEqual(["9", ":", "52 PM"]);
     expect(splitClock("12:03 AM")).toEqual(["12", ":", "03 AM"]);
+  });
+});
+
+describe("frame watch (#379)", () => {
+  const STALE = 60_000;
+  const MAX = 30 * MIN;
+
+  it("never reloads a frame that has not beaten yet (an older backend)", () => {
+    const w = frameLoaded(frameWatchStart(STALE), 0);
+    expect(frameStale(w, 24 * 60 * MIN)).toBe(false);
+  });
+
+  it("goes stale only after waitMs without a beat", () => {
+    const w = frameBeat(frameLoaded(frameWatchStart(STALE), 0), 10_000, STALE);
+    expect(frameStale(w, 10_000 + STALE)).toBe(false);
+    expect(frameStale(w, 10_000 + STALE + 1)).toBe(true);
+  });
+
+  it("each beat pushes the deadline out", () => {
+    let w = frameBeat(frameWatchStart(STALE), 0, STALE);
+    for (let t = 15_000; t <= 10 * MIN; t += 15_000) w = frameBeat(w, t, STALE);
+    expect(frameStale(w, 10 * MIN + STALE)).toBe(false);
+  });
+
+  it("a fresh load gets the full wait before it is judged", () => {
+    let w = frameBeat(frameWatchStart(STALE), 0, STALE);
+    w = frameLoaded(w, 5 * MIN); // the link came back: reloaded long after the last beat
+    expect(frameStale(w, 5 * MIN + STALE)).toBe(false);
+    expect(frameStale(w, 5 * MIN + STALE + 1)).toBe(true);
+  });
+
+  it("a reload that doesn't help doubles the wait, up to the cap", () => {
+    let w = frameBeat(frameWatchStart(STALE), 0, STALE);
+    let t = STALE + 1;
+    const waits: number[] = [];
+    for (let i = 0; i < 8; i++) {
+      expect(frameStale(w, t)).toBe(true);
+      w = frameReloaded(frameLoaded(w, t), t, MAX);
+      waits.push(w.waitMs);
+      expect(frameStale(w, t + w.waitMs)).toBe(false);
+      t += w.waitMs + 1;
+    }
+    expect(waits.slice(0, 5)).toEqual([2 * MIN, 4 * MIN, 8 * MIN, 16 * MIN, 30 * MIN]);
+    expect(waits.at(-1)).toBe(MAX);
+  });
+
+  it("the next beat after a reload resets the wait", () => {
+    let w = frameBeat(frameWatchStart(STALE), 0, STALE);
+    w = frameReloaded(w, STALE + 1, MAX);
+    w = frameReloaded(w, 4 * MIN, MAX);
+    w = frameBeat(w, 4 * MIN + 20_000, STALE);
+    expect(w.waitMs).toBe(STALE);
   });
 });

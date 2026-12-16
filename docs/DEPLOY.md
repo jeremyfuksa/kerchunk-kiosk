@@ -356,6 +356,10 @@ Chromium process ... on another computer". With no Chromium running, delete
   small clock card, against burn-in (default 600)
 - `KIOSK_SETTLED_LIGHT`: the settled card's brightness, percent 1–100 (default 72)
 - `KIOSK_SETTLED_MOVE`: seconds between the settled card's jumps to a new spot (default 60)
+- `KIOSK_FRAME_STALE`: seconds without a beat from the dashboard before the page
+  reloads it (default 60; the dashboard beats every 15)
+- `KIOSK_FRAME_MAX_WAIT`: the longest wait between reloads while they keep
+  failing, seconds (default 1800)
 
 Edit, then `sudo systemctl restart kerchunk-display-shell`. The setup script
 never overwrites an existing knob file. It removes only the obsolete
@@ -367,8 +371,17 @@ into `shell.css`, held equal to `tokens.css` by `test/displayShell.tokens.test.t
 Schibsted Grotesk vendored under `fonts/`, OFL). Spec:
 `docs/superpowers/specs/2026-12-15-link-down-screen-design.md`.
 
-Known gap: `WallWatchdog` restarts only a *local* `kerchunk-display`, so a page
-that crashes while Chromium stays up is not recovered on a client (#379). This
-is not an edge case: the watchdog exists because a renderer ran out of memory
-after about 4 h and left "Aw, Snap!" on the wall.
-Killing or crashing Chromium itself is recovered by `Restart=always`.
+**Crash recovery.** The Pi's `WallWatchdog` hears only loopback beats and
+restarts only a local `kerchunk-display`, so it can't help a client. The shell
+page does it instead (#379). The dashboard beats every 15 s from inside a paint
+and, when framed, posts each beat to the shell page. The dashboard is another
+site, so Chromium runs it in its own renderer, and the shell outlives it. When
+the beats stop for `KIOSK_FRAME_STALE` while the Pi answers, the shell reloads
+the frame. It watches only after the first beat, so an older backend that
+doesn't send them is never reloaded. A reload that doesn't help doubles the
+wait, up to `KIOSK_FRAME_MAX_WAIT`, and the next beat resets it. Each reload
+shows in `journalctl -u kerchunk-display-shell` as
+`dashboard silent for Ns; reloaded the frame`. This is the case the watchdog
+was built for: a renderer ran out of memory after about 4 h and left
+"Aw, Snap!" on the wall. Killing or crashing Chromium itself is recovered by
+`Restart=always`.

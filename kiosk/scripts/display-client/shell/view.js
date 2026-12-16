@@ -170,3 +170,49 @@ export function splitClock(time) {
   const i = time.indexOf(":");
   return i < 0 ? [time, "", ""] : [time.slice(0, i), ":", time.slice(i + 1)];
 }
+
+// ── Frame watch (#379) ──────────────────────────────────────────────────────
+// The dashboard in the frame beats every 15 s from inside a paint and posts
+// each beat to this page (src/frontend/main.ts). The Pi's WallWatchdog only
+// hears beats from its own loopback, so on a client a dashboard renderer that
+// crashed ("Aw, Snap!" after a V8 OOM) or froze would stay that way. The frame
+// runs in its own renderer process (another site), so this page outlives it
+// and reloads the frame when the beats stop.
+//
+// Armed by the first beat: a dashboard that never beats (an older backend) is
+// never reloaded. A reload that doesn't bring the beats back doubles the wait,
+// up to maxMs; the next beat resets it.
+
+/**
+ * @param {number} staleMs
+ * @returns {import("./view.js").FrameWatch}
+ */
+export function frameWatchStart(staleMs) {
+  return { armed: false, lastBeatAt: null, loadAt: null, waitMs: staleMs };
+}
+
+/** A beat from the frame. @param {import("./view.js").FrameWatch} w @param {number} now @param {number} staleMs */
+export function frameBeat(w, now, staleMs) {
+  return { ...w, armed: true, lastBeatAt: now, waitMs: staleMs };
+}
+
+/** The shell set the frame's src (any load). @param {import("./view.js").FrameWatch} w @param {number} now */
+export function frameLoaded(w, now) {
+  return { ...w, loadAt: now };
+}
+
+/**
+ * True when an armed frame has gone waitMs without a beat since its last beat
+ * or load, whichever is later.
+ * @param {import("./view.js").FrameWatch} w @param {number} now @returns {boolean}
+ */
+export function frameStale(w, now) {
+  if (!w.armed) return false;
+  const since = Math.max(w.lastBeatAt ?? 0, w.loadAt ?? 0);
+  return now - since > w.waitMs;
+}
+
+/** After a reload for silence: wait twice as long next time, up to maxMs. */
+export function frameReloaded(w, now, maxMs) {
+  return { ...w, loadAt: now, waitMs: Math.min(w.waitMs * 2, maxMs) };
+}
