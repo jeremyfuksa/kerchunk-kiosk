@@ -38,8 +38,8 @@ export const PAUSE_S = 1800;
 export const DRAG_IDLE_MS = 5000;
 
 /** "30 min", "1 h", "1 h 30 min" for a whole-minute duration. */
-/** The HF and CB keys: on from anywhere, and off back to the scan. */
-export function modeKeyTarget(current: string, key: "hf" | "cb"): "hf" | "cb" | "scan" {
+/** The Home, HF and CB keys: on from anywhere, and off back to the scan. */
+export function modeKeyTarget(current: string, key: "home" | "hf" | "cb"): "home" | "hf" | "cb" | "scan" {
   return current === key ? "scan" : key;
 }
 
@@ -101,6 +101,7 @@ export function mountRadio(ctx: Ctx): void {
         <div id="kcLcd" role="status" aria-live="polite" aria-atomic="true"></div>
         <div class="kc-keys">
           ${key({ id: "kcSkip", label: "Skip", icon: "skip", title: "Force-close the current transmission" })}
+          ${key({ id: "kcHome", label: "Home", icon: "home", title: "Sample every channel with short, even looks, silently, until you change it" })}
           ${key({ id: "kcWeather", label: "Weather", icon: "weather", title: "Park the radio on the NOAA weather channel" })}
           ${key({ id: "kcHf", label: "HF", icon: "hf", title: "Sweep shortwave on the HF radio until you change it (the scan stops)" })}
           ${key({ id: "kcCb", label: "CB", icon: "cb", title: "Listen to CB until you change it (the scan stops)" })}
@@ -130,6 +131,7 @@ export function mountRadio(ctx: Ctx): void {
   const $ = <T extends HTMLElement>(sel: string): T => el.querySelector<T>(sel)!;
   const lcdHost = $("#kcLcd");
   const weather = $<HTMLButtonElement>("#kcWeather");
+  const homeKey = $<HTMLButtonElement>("#kcHome");
   const hfKey = $<HTMLButtonElement>("#kcHf");
   const cb = $<HTMLButtonElement>("#kcCb");
   const pause = $<HTMLButtonElement>("#kcPause");
@@ -189,6 +191,7 @@ export function mountRadio(ctx: Ctx): void {
     }
     if (s.mode === "hf") face(hfKey, "stop", "Resume scan"); else face(hfKey, "hf", "HF");
     if (s.mode === "cb") face(cb, "stop", "Resume scan"); else face(cb, "cb", "CB");
+    if (s.mode === "home") face(homeKey, "stop", "Resume scan"); else face(homeKey, "home", "Home");
     setDisabled(pause, !v.canLock);
     setDisabled(lock, !v.canLock);
     // Never fight the operator's thumb: the slider and its readout follow the
@@ -223,7 +226,7 @@ export function mountRadio(ctx: Ctx): void {
     live.requestResync();
     void poller.tick("radio");
   });
-  for (const [btn, target] of [[hfKey, "hf"], [cb, "cb"]] as const) {
+  for (const [btn, target] of [[homeKey, "home"], [hfKey, "hf"], [cb, "cb"]] as const) {
     btn.addEventListener("click", async () => {
       try { await poller.run(() => api.setMode(modeKeyTarget(live.state.mode, target))); } catch (e) { say(e); }
       live.requestResync();

@@ -48,6 +48,9 @@ export interface ScanConfig {
   lanesPerGroup?: number;
   sampleRateHz?: number;
   groupDwellMs?: number;
+  // Home mode (#385): nothing holds the window, not even a Close Call lane or an alert
+  // pull-in, so every group gets exactly its dwell.
+  neverHold?: boolean;
   // Activity-weighted dwell (config.scan.autoDwell, see scanSchedule.ts).
   // Node-side scheduling only: the server pushes a change live through
   // updateScheduling — never a helper respawn.

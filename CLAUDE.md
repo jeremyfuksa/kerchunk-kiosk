@@ -283,6 +283,13 @@ even with green checks.
   LSB channels: `config.cb.modes` (default `{"38":"lsb"}`, which takes channel 32's lane in
   the default set); SSB squelch `cb.ssbOpenDb` / `cb.ssbHangMs` (1500). LSB lanes squelch on
   sideband energy against their own floor, never the shared one (spec 2026-10-15).
+- **Home mode** (`POST /api/mode {mode:"home"}`, #385, spec 2026-12-15-home-view): the scan's channels
+  sampled fairly while nobody listens. `toScanConfig` → `homeScanConfig` makes every channel silent,
+  drops bank `dwellWeight`, turns off autoDwell and priority revisits, empties `ccAudibleHz`, uses
+  `config.scan.homeDwellMs` (1000, min 650: a lane needs ~0.6 s after a hop to open) and sets
+  `neverHold`, so `WidebandEngine` never holds or re-arms a dwell, not even for a Close Call lane or an
+  alert pull-in. Same lanes and rate as scan, so switching is a retune. The wall shows the city map
+  (pill "Home") until the home picture exists (#389). A SAME break-in returns to home.
 - **HF mode** (`POST /api/mode {mode:"hf"}`, needs `config.spyserver`): `hf/sweep.ts` decides (pure),
   and its default bands stay out of US ham bands (operator, 2026-11-03; a test holds them to it).
   `hf/controller.ts` drives it. One window at a time on a fixed timer, playing one in-band carrier the

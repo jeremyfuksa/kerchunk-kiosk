@@ -9,7 +9,7 @@ import { fmtFreq } from "../lib/format.js";
 export interface Tuned { freq: number; alphaTag: string; mode?: Channel["mode"] }
 
 export interface LiveState {
-  mode: "scan" | "weather" | "monitor" | "cb" | "hf";
+  mode: "scan" | "home" | "weather" | "monitor" | "cb" | "hf";
   hf: { band: string } | null;
   breakIn: boolean;
   monitoring: Tuned | null;

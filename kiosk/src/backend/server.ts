@@ -9,7 +9,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, normalize, extname } from "node:path";
 import { randomUUID } from "node:crypto";
-import { configSchema, channelObjectSchema, newChannelSchema, oneSubAudible, thermalLimits, type Config, type Channel } from "./config/schema.js";
+import { configSchema, HOME_DWELL_MS, channelObjectSchema, newChannelSchema, oneSubAudible, thermalLimits, type Config, type Channel } from "./config/schema.js";
 import { ConfigStore } from "./config/ConfigStore.js";
 import { ActivityLog } from "./activityLog.js";
 import type { LookupProvider } from "./lookup.js";
@@ -108,7 +108,7 @@ const SPY_WINDOW_HZ = 600_000;
 const HF_TOP_HZ = 30_000_000;
 // All 40 CB channels (440 kHz) fit the window. The same count for every HF+ mode, so moving between them is a retune.
 const SPY_LANES = 40;
-export type ScanMode = "scan" | "weather" | "monitor" | "cb" | "hf";
+export type ScanMode = "scan" | "home" | "weather" | "monitor" | "cb" | "hf";
 
 /** The HF scanner's station: one AM lane the survey chose, held open while it's on the speaker. */
 function hfChannel(freq: number): ScanChannel {
@@ -119,6 +119,22 @@ function hfChannel(freq: number): ScanChannel {
  *  has its own reception log. */
 export function isSharedActivity(ev: { channel: { tags?: readonly string[] } }): boolean {
   return !ev.channel.tags?.includes("hf");
+}
+
+/** Home (#385): the scan's channels and windows, sampled fairly because nobody is listening.
+ *  Every channel is silent, so none holds, earns dwell or gets a priority revisit; every group
+ *  gets the same short look (bank dwellWeight ignored, autoDwell off); Close Call never speaks.
+ *  The lane count and rate are the scan's, so switching between scan and home is a retune. */
+function homeScanConfig(scan: ScanConfig, cfg: Config): ScanConfig {
+  return {
+    ...scan,
+    channels: scan.channels.map(({ dwellWeight: _w, ...c }) => ({ ...c, audible: false })),
+    groupDwellMs: cfg.scan.homeDwellMs ?? HOME_DWELL_MS,
+    autoDwell: { ...scan.autoDwell, enabled: false },
+    priorityRevisit: { ...scan.priorityRevisit, enabled: false },
+    ccAudibleHz: [],
+    neverHold: true,
+  };
 }
 
 /** Close Call and sweeps are what a thermal restart sheds. CB never runs either. */
@@ -136,6 +152,7 @@ export function toScanConfig(
   monitorChannel: Channel | null = null,
   hfTune: HfTune | null = null,
 ): ScanConfig {
+  if (mode === "home") return homeScanConfig(toScanConfig(cfg, "scan", null, null), cfg);
   const hfWindow = mode === "hf";
   const channels =
     mode === "weather"
@@ -537,7 +554,8 @@ export function createServer(deps: ServerDeps): { server: Server; getConfig: () 
     });
     // Pull-in: a see-only channel is demodulated but muted — break it into
     // the speaker. An audible channel is already playing; nothing to do.
-    if (!isAudible(ch, config.banks ?? [], config.audio.audibleFamilies)) {
+    // Home is silent (#385): the banner still shows, the speaker stays shut.
+    if (mode !== "home" && !isAudible(ch, config.banks ?? [], config.audio.audibleFamilies)) {
       engine.alertUnmute?.(ch.id, holdSeconds);
     }
     const ntfyUrl = config.alerts?.ntfyUrl;
@@ -663,7 +681,7 @@ export function createServer(deps: ServerDeps): { server: Server; getConfig: () 
   // restart-to-shed cut the audio with a cold-start chop.)
   let breakIn = false;
   // The mode a break-in preempted, so the revert resumes it (CB stays CB).
-  let breakInFrom: "scan" | "cb" | "hf" = "scan";
+  let breakInFrom: "scan" | "home" | "cb" | "hf" = "scan";
   const sysStats = new SystemStats({
     helperPid: () => (engine as { helperPid?: number | null }).helperPid ?? null,
     openCount: () => openIds.size,
@@ -771,7 +789,7 @@ export function createServer(deps: ServerDeps): { server: Server; getConfig: () 
     // this timer is the safety net if no NNNN is decoded. Never preempts a
     // monitor. The helperless RtlFm path falls back to stop()+start() in
     // switchMode.
-    if (!test && (mode === "scan" || mode === "cb" || mode === "hf") && config.weatherChannel) {
+    if (!test && (mode === "scan" || mode === "home" || mode === "cb" || mode === "hf") && config.weatherChannel) {
       breakInFrom = mode;
       if (mode === "hf") hf.pause();
       mode = "weather";
@@ -1276,7 +1294,7 @@ export function createServer(deps: ServerDeps): { server: Server; getConfig: () 
     if (method === "POST" && path === "/api/mode") {
       const body = await readBody(req);
       const next = body?.mode;
-      if (next !== "scan" && next !== "weather" && next !== "cb" && next !== "hf") return json(res, 400, { error: "invalid mode" });
+      if (next !== "scan" && next !== "home" && next !== "weather" && next !== "cb" && next !== "hf") return json(res, 400, { error: "invalid mode" });
       if (next === "hf" && !config.spyserver) return json(res, 400, { error: "no SpyServer configured" });
       if (next === "weather" && !config.weatherChannel) {
         return json(res, 400, { error: "no weather channel configured" });

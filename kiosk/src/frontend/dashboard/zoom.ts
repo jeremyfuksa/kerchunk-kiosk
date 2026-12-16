@@ -8,15 +8,16 @@ export type ZoomDirection = "out" | "in";
 export function hfLogWanted(hfOn: boolean, loaded: boolean): boolean {
   return hfOn || !loaded;
 }
-type Mode = "scan" | "weather" | "monitor" | "cb" | "hf";
+type Mode = "scan" | "home" | "weather" | "monitor" | "cb" | "hf";
 
 const STAGE_FROM = 8;
 const MAP_TO = 0.55;
 
 export function zoomFor(prev: Mode | null, next: Mode, breakIn: boolean, hasMap: boolean): ZoomDirection | null {
   if (!hasMap || breakIn || prev === null) return null;
-  if (prev === "scan" && next === "hf") return "out";
-  if (prev === "hf" && next === "scan") return "in";
+  // Home draws the city map like the scan does (until #389 gives it its own picture).
+  if ((prev === "scan" || prev === "home") && next === "hf") return "out";
+  if (prev === "hf" && (next === "scan" || next === "home")) return "in";
   return null;
 }
 

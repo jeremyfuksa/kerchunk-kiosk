@@ -136,6 +136,9 @@ const sourceOf = (c: ScanConfig): string => (c.spyserver ? `${c.spyserver.host}:
 // aren't multiples of dwell/3, so the old dwell/3 tick (1 s at the 3 s
 // default) would round a 1.5 s dwell up to 2 s. A 100 ms no-op tick is free.
 const SCHED_TICK_MS = 100;
+// Home's hop check (#385): its 1 s looks land within this of their dwell. The tick does a
+// little bookkeeping only, so 40 per second costs nothing worth measuring.
+const HOME_TICK_MS = 25;
 // Signal events drive the dashboard meter; the helper's power telemetry
 // arrives ~5 Hz, pass it through at up to 4 Hz for a live-feeling needle.
 const SIGNAL_THROTTLE_MS = 250;
@@ -787,7 +790,8 @@ export class WidebandEngine implements ScannerEngine {
           // cause an instant hop when it closes. A silent close never re-arms
           // (spec 2026-10-13): silent traffic takes no scan time.
           const closed = this.findChannel(ev.id);
-          if (!closed || this.isAudibleNow(closed)) this.groupStartedAt = this.now();
+          // Home never re-arms (#385): every group keeps exactly its look.
+          if (!this.config?.neverHold && (!closed || this.isAudibleNow(closed))) this.groupStartedAt = this.now();
         }
         break;
       }
@@ -1062,12 +1066,14 @@ export class WidebandEngine implements ScannerEngine {
       const tickAt = this.now();
       const deltaMs = Math.max(0, tickAt - this.lastTickAt);
       this.lastTickAt = tickAt;
-      this.coverage.record(this.sweeping ? "sweep" : this.hasAudibleOpen() ? "audible" : "quiet", deltaMs, tickAt);
+      // Home never holds (#385): not even a Close Call lane, which hasAudibleOpen counts.
+      const holding = !this.config?.neverHold && this.hasAudibleOpen();
+      this.coverage.record(this.sweeping ? "sweep" : holding ? "audible" : "quiet", deltaMs, tickAt);
       // Only an AUDIBLE open has a claim on the radio. A muted channel reading
       // open — a continuously-keyed business carrier, say — would otherwise
       // park the scanner in SILENCE for the whole max-hold cap, which sounds
       // exactly like a lockup (463.5625 held group 14 for 180s a time).
-      if (this.hasAudibleOpen()) {
+      if (holding) {
         if (this.holdStartedAt === 0) this.holdStartedAt = this.now();
         if (this.now() - this.holdStartedAt < this.maxHoldMs) {
           // Hold-through: a channel is active — never tune away from it.
@@ -1120,9 +1126,13 @@ export class WidebandEngine implements ScannerEngine {
         return;
       }
       this.maybeStartRevisit(deltaMs);
-    }, Math.max(20, this.autoDwell().enabled || resolvePriorityRevisit(this.config?.priorityRevisit).enabled
-      ? Math.min(Math.floor(dwell / 3), SCHED_TICK_MS)
-      : Math.floor(dwell / 3)));
+    }, Math.max(20, this.config?.neverHold
+      // Home's looks are short and must all be the same length: a third-of-dwell tick made a
+      // 1000 ms look last 1333 ms on the Pi (#385). HOME_TICK_MS keeps them within a tick of it.
+      ? Math.min(Math.floor(dwell / 3), HOME_TICK_MS)
+      : this.autoDwell().enabled || resolvePriorityRevisit(this.config?.priorityRevisit).enabled
+        ? Math.min(Math.floor(dwell / 3), SCHED_TICK_MS)
+        : Math.floor(dwell / 3)));
   }
 
   private clearDwellTimer(): void {
@@ -1321,6 +1331,8 @@ export class WidebandEngine implements ScannerEngine {
     // the hold. If the channel's window isn't tuned right now the command
     // finds no chain and is a no-op — the kiosk banner still fires; only the
     // audio break-in is best-effort (same coverage truth as detection).
+    // Home is silent and never holds (#385); the server doesn't ask, and this makes sure.
+    if (this.config?.neverHold) return;
     const hold = Math.max(1, holdSeconds);
     // The helper speaks for the hold; mirror it so a silent channel holds the
     // window too (maxHoldMs still caps it).
