@@ -230,7 +230,16 @@ sudo systemctl restart kerchunk-display   # or reboot
 It installs cage + snap Chromium as `kerchunk-display.service`, with the runtime
 scripts in `/usr/local/lib/kerchunk-display/` (the clone can be deleted
 afterwards). Chromium starts only once the backend answers (2xx/3xx); until then
-the journal logs `[wait-for-url] waiting for <url>` and the screen stays dark.
+`journalctl -t cage` logs `[wait-for-url] waiting for <url>` and the screen
+stays dark. (Use `-t cage`, not `-u kerchunk-display`: `PAMName=login` moves
+cage and Chromium into a logind session scope, so their output is not filed
+under the unit.)
+
+A stale Chromium profile lock from a different hostname (e.g. after renaming
+the machine) makes Chromium exit at once and the unit crash-loop with status
+21; `journalctl -t cage` then shows "profile appears to be in use by another
+Chromium process ... on another computer". With no Chromium running, delete
+`~/snap/chromium/common/chromium/Singleton{Lock,Cookie,Socket}`.
 
 **Knobs:** `/etc/default/kerchunk-display`
 - `KIOSK_URL` — the page shown (default `http://kiosk.local:8080/dashboard`)
