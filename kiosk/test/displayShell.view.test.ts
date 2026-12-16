@@ -65,6 +65,21 @@ describe("nextView", () => {
     expect(nextView(prev, null, null)).toEqual(prev);
     expect(nextView(null, null, null)).toEqual({ kind: "starting", since: null, blipSince: null, reloadOnUp: false });
   });
+  // The shell server can crash-restart under a running Chromium (Requires=
+  // doesn't pass an automatic restart on): /status then reads like a fresh
+  // boot. The page knows better than the new server.
+  it("keeps the down screen and its since when the shell server restarts mid-outage", () => {
+    const prev: View = { kind: "down", since: 1_000, blipSince: null, reloadOnUp: false };
+    const fresh = status({ everUp: false, lastProbeOk: null, lastUpAt: null, startedAt: 500_000 });
+    expect(nextView(prev, { ...fresh, now: 505_000 }, null)).toEqual(prev);
+    expect(nextView(prev, { ...fresh, now: 600_000 }, null)).toEqual(prev);
+  });
+  it("keeps the wall up through a shell restart until the threshold says otherwise", () => {
+    const prev: View = { kind: "up", since: null, blipSince: null, reloadOnUp: false };
+    const fresh = status({ everUp: false, lastProbeOk: null, lastUpAt: null, startedAt: 500_000 });
+    expect(nextView(prev, { ...fresh, now: 505_000 }, null)).toEqual(prev);
+    expect(nextView(prev, { ...fresh, now: 515_000 }, null)).toMatchObject({ kind: "boot", since: 500_000 });
+  });
   it("tracks a blip below the threshold without showing the screen", () => {
     const v = nextView(null, status({ lastProbeOk: false, failStartedAt: 2_000, lastUpAt: 1_000, now: 3_000 }), null);
     expect(v).toMatchObject({ kind: "up", blipSince: 2_000, reloadOnUp: false });

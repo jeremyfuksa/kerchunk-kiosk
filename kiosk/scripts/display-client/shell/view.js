@@ -19,9 +19,14 @@ export function nextView(prev, status, loadStartedAt) {
   const threshold = status.downAfterS * 1000;
 
   if (!status.everUp) {
-    return status.now - status.startedAt >= threshold
-      ? { kind: "boot", since: status.startedAt, blipSince: null, reloadOnUp: false }
-      : { ...STARTING };
+    // A server that never saw the Pi answer, under a page that already showed
+    // a state: the server restarted (a crash restart leaves Chromium up). The
+    // page's down-since is the true one; the wall stays until the threshold.
+    if (prev && (prev.kind === "down" || prev.kind === "boot")) return prev;
+    if (status.now - status.startedAt < threshold) {
+      return prev?.kind === "up" ? { ...prev, reloadOnUp: false } : { ...STARTING };
+    }
+    return { kind: "boot", since: status.startedAt, blipSince: null, reloadOnUp: false };
   }
   const lastUpAt = /** @type {number} */ (status.lastUpAt);
   if (!status.lastProbeOk && status.now - lastUpAt >= threshold) {

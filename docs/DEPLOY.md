@@ -246,7 +246,9 @@ It installs two units, with the runtime files in `/usr/local/lib/kerchunk-displa
   settles into a dimmer clock card that says the same thing and jumps to a new
   spot each minute, so nothing burns into the TV. When the Pi answers again the dashboard
   loads fresh by itself. "Down since" lives in the shell server, so it
-  survives a Chromium restart; a reboot resets it.
+  survives a Chromium restart, and the page keeps it if the shell server
+  alone restarts. A reboot, or `systemctl restart kerchunk-display-shell`
+  (which restarts the display too), resets it to the "yet" copy.
 
 Logs: `journalctl -u kerchunk-display-shell` shows each change between
 answering and not answering. Chromium's output is under `journalctl -t cage`.
