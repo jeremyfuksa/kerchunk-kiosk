@@ -9,7 +9,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, normalize, extname } from "node:path";
 import { randomUUID } from "node:crypto";
-import { configSchema, channelObjectSchema, newChannelSchema, oneSubAudible, type Config, type Channel } from "./config/schema.js";
+import { configSchema, channelObjectSchema, newChannelSchema, oneSubAudible, thermalLimits, type Config, type Channel } from "./config/schema.js";
 import { ConfigStore } from "./config/ConfigStore.js";
 import { ActivityLog } from "./activityLog.js";
 import type { LookupProvider } from "./lookup.js";
@@ -73,6 +73,8 @@ export interface ServerDeps {
   wallHeartbeat?: () => void;
   /** Enable temporary thermal load-shedding on the appliance process. */
   selfProtect?: boolean;
+  /** Injectable `vcgencmd get_throttled` for SystemStats (tests fake a Pi). */
+  statsReadPiThrottle?: () => Promise<string | null>;
   /** Injectable file reader for SystemStats (tests fake /sys thermal reads). */
   statsReadFile?: (path: string) => string;
   /** Optional network ADS-B aircraft overlay feed (off unless configured). */
@@ -667,10 +669,14 @@ export function createServer(deps: ServerDeps): { server: Server; getConfig: () 
     openCount: () => openIds.size,
     dataDir: "/var/lib/kerchunk-kiosk",
     ...(deps.statsReadFile ? { readFile: deps.statsReadFile } : {}),
+    ...(deps.statsReadPiThrottle ? { readPiThrottle: deps.statsReadPiThrottle } : {}),
+    tripC: () => thermalLimits(config.thermal).tripC,
     onSample: (sample) => {
       if (!deps.selfProtect) return;
-      const shouldProtect = sample.tempC !== null && sample.tempC >= 90;
-      const recovered = sample.tempC !== null && sample.tempC <= 78;
+      // config.thermal (#377): 90/78 on the MacBook, seeded 75/68 on a Pi.
+      const { tripC, recoverC } = thermalLimits(config.thermal);
+      const shouldProtect = sample.tempC !== null && sample.tempC >= tripC;
+      const recovered = sample.tempC !== null && sample.tempC <= recoverC;
       if (safetyTransition || (shouldProtect === safetyMode) || (!safetyMode && !shouldProtect) || (safetyMode && !recovered)) return;
       safetyMode = shouldProtect; // track the flag for /api/system regardless
       console.error(`[safety] tempC=${sample.tempC} safetyMode=${safetyMode}${breakIn ? " (break-in active: not bouncing)" : ""}`);
@@ -916,7 +922,7 @@ export function createServer(deps: ServerDeps): { server: Server; getConfig: () 
   // spawn arg — so it re-points in place with no "WARMING UP" overlay or audio
   // chop. (switchMode falls back to stop()+start() on the helperless engine.)
   // Engine scan config with the thermal shed applied. Whenever safetyMode is
-  // set (box ≥90°C), Close Call + sweeps stay OFF no matter WHICH path re-tunes
+  // set (box ≥ config.thermal.tripC), Close Call + sweeps stay OFF no matter WHICH path re-tunes
   // the engine — a channel edit, a SAME break-in revert, or a config PUT would
   // otherwise silently bring Close Call back on a hot box while /api/system
   // still reports it paused. Identical to toScanConfig when not protecting.
@@ -1351,7 +1357,7 @@ export function createServer(deps: ServerDeps): { server: Server; getConfig: () 
           // at boot, so snap.now is almost always set. TROUBLE is the honest read
           // for a genuine no-telemetry case — we can't confirm the radio is working.
           { verdict: "trouble" as const, reason: "No telemetry yet." };
-      return json(res, 200, { ...snap, safetyMode, health, coreCount: os.cpus().length, scanCoverage: engine.scanCoverage?.() ?? null });
+      return json(res, 200, { ...snap, safetyMode, health, limits: sysStats.limits(), coreCount: os.cpus().length, scanCoverage: engine.scanCoverage?.() ?? null });
     }
 
     if (method === "GET" && path === "/api/recommendations/archive") {

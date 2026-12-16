@@ -8,6 +8,8 @@ import { worseVerdict, UNREACHABLE_TEXT, type SystemAlert, type Verdict } from "
 export interface SystemNow {
   ts: number; cpuPct: number; helperCpuPct: number | null; helperRssMb: number | null; load1: number;
   memUsedPct: number; backendRssMb: number; tempC: number | null; throttled: boolean | null;
+  /** Pi only: under-voltage now, and at any time since boot. Absent elsewhere. */
+  underVoltage?: boolean | null; underVoltageSinceBoot?: boolean | null;
   diskFreeMb: number | null; openCount: number;
 }
 export interface SystemSnapshot {
@@ -17,10 +19,13 @@ export interface SystemSnapshot {
   safetyMode: boolean;
   health: { verdict: Verdict; reason: string };
   coreCount: number;
+  /** config.thermal's trip and the "running hot" line under it (#377). Absent from an older backend. */
+  limits?: { tripC: number; warnC: number };
 }
 
-// Warn lines — calibrated to this appliance (classic renderSystem): the
-// 87 °C line matches the backend's own "running hot" alert threshold.
+// Warn lines — calibrated to this appliance (classic renderSystem). The
+// temperature line comes from the backend (limits.warnC, from config.thermal);
+// TEMP_WARN_C is the MacBook's value, for a backend that doesn't send it.
 export const CPU_WARN_PCT = 85;
 export const HELPER_WARN_PCT_PER_CORE = 80;
 export const TEMP_WARN_C = 87;
@@ -51,7 +56,7 @@ export function vitals(sys: SystemSnapshot): { main: Vital[]; secondary: string[
     {
       id: "temp", label: "Temperature",
       value: t === null ? "—" : `${t}°C${n.throttled ? " · throttled" : ""}`,
-      hot: t !== null && t >= TEMP_WARN_C, spark: sparkPoints(series("tempC"), 100),
+      hot: t !== null && t >= (sys.limits?.warnC ?? TEMP_WARN_C), spark: sparkPoints(series("tempC"), 100),
     },
     { id: "cpu", label: "CPU", value: `${n.cpuPct}%`, hot: n.cpuPct >= CPU_WARN_PCT, spark: sparkPoints(series("cpuPct"), 100) },
     {
@@ -70,6 +75,10 @@ export function vitals(sys: SystemSnapshot): { main: Vital[]; secondary: string[
     `RAM ${n.memUsedPct}% · backend ${n.backendRssMb} MB${n.memUsedPct >= RAM_WARN_PCT ? " — high" : ""}`,
     `${n.openCount} channel${n.openCount === 1 ? "" : "s"} open`,
   ];
+  // Pi only: the firmware's power flags. Absent (MacBook) or null = no line.
+  if (n.underVoltage === true) secondary.push("Power: under-voltage now");
+  else if (n.underVoltageSinceBoot === true) secondary.push("Power: under-voltage since boot");
+  else if (n.underVoltage === false) secondary.push("Power OK");
   return { main, secondary };
 }
 

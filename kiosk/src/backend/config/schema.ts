@@ -111,6 +111,16 @@ export {
 // Speaker queue for network IQ. See docs/bench/2026-11-hf-proofs.md.
 export const DEFAULT_SPY_AUDIO_BUFFER_MS = 500;
 
+export const thermalSchema = z.object({
+  tripC: z.number().min(50).max(110).default(90),
+  recoverC: z.number().min(40).max(105).default(78),
+}).refine((t) => t.recoverC < t.tripC, { message: "thermal.recoverC must be below thermal.tripC", path: ["recoverC"] });
+export type ThermalLimits = z.infer<typeof thermalSchema>;
+/** Thermal limits with defaults filled in, for a config that may not set them. */
+export function thermalLimits(t: Partial<ThermalLimits> | undefined): ThermalLimits {
+  return thermalSchema.parse(t ?? {});
+}
+
 export const configSchema = z.object({
   version: z.literal(1),
   scan: z.object({
@@ -530,6 +540,12 @@ export const configSchema = z.object({
     // animation). Off by default — keeps the wall uncluttered.
     trails: z.boolean().default(false),
   }).optional(),
+  // Thermal self-protect (server.ts safetyMode, #377). At tripC the engine sheds
+  // Close Call and sweeps; at recoverC they come back. System health's alerts
+  // follow the same line: critical at tripC, "running hot" 3 °C below. Absent =
+  // the MacBook's 90/78. A Pi 4 starts throttling near 80 °C, so the Pi setup
+  // seeds 75/68. Read live, no restart.
+  thermal: thermalSchema.optional(),
   // Wall watchdog (src/backend/wallWatchdog.ts): restarts kerchunk-display
   // when the wall page stops heartbeating. Absent = every default (on).
   wallWatchdog: wallWatchdogSchema.optional(),

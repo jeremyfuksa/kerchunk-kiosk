@@ -1,5 +1,6 @@
-import { describe, it, expect } from "vitest";
-import { SystemStats, classifySystemAlerts, procStatTicks, classifyHealth, type SystemSample, type HealthInput } from "../src/backend/systemStats.js";
+import { describe, it, expect, vi } from "vitest";
+import { SystemStats, classifySystemAlerts, procStatTicks, classifyHealth, parseGetThrottled, type SystemSample, type HealthInput } from "../src/backend/systemStats.js";
+import { configSchema, thermalSchema, thermalLimits } from "../src/backend/config/schema.js";
 
 const STAT = "1234 (python3 (gr)) S 1 1 1 0 -1 4194304 0 0 0 0 5000 2500 0 0 20 0 12 0 100 0 0 18446744073709551615";
 
@@ -147,5 +148,89 @@ describe("classifyHealth", () => {
     const h = classifyHealth(input({ engineState: "starting", warmed: false, msSinceStart: 3_000 }));
     expect(h.verdict).toBe("stressed");
     expect(h.reason.toLowerCase()).toContain("warm");
+  });
+});
+
+describe("thermal limits (#377)", () => {
+  it("default to the MacBook's 90/78, and accept the Pi's 75/68", () => {
+    expect(thermalLimits(undefined)).toEqual({ tripC: 90, recoverC: 78 });
+    expect(thermalLimits({ tripC: 75, recoverC: 68 })).toEqual({ tripC: 75, recoverC: 68 });
+  });
+
+  it("the schema requires recover below trip", () => {
+    expect(configSchema.shape.thermal.unwrap()).toBe(thermalSchema);
+    expect(thermalSchema.safeParse({ tripC: 75, recoverC: 68 }).success).toBe(true);
+    expect(thermalSchema.safeParse({ tripC: 75, recoverC: 75 }).success).toBe(false);
+    expect(thermalSchema.safeParse({ tripC: 75, recoverC: 80 }).success).toBe(false);
+    // Only tripC on a Pi: the default recover (78) is above it, so it is refused, not half-applied.
+    expect(thermalSchema.safeParse({ tripC: 75 }).success).toBe(false);
+  });
+
+  const at = (tempC: number): SystemSample[] => Array.from({ length: 4 }, (_, i) => ({
+    ts: i + 1, cpuPct: 10, helperCpuPct: 20, helperRssMb: 100, load1: 1,
+    memUsedPct: 40, backendRssMb: 100, tempC, throttled: false, diskFreeMb: 10_000, openCount: 1,
+  }));
+  const temps = (tempC: number, tripC?: number) =>
+    classifySystemAlerts(at(tempC)[3]!, at(tempC), tripC).map((a) => a.id).filter((id) => id.startsWith("temperature-"));
+
+  it("alerts follow the trip: MacBook 87/90, Pi 72/75", () => {
+    expect(temps(86)).toEqual([]);
+    expect(temps(87)).toEqual(["temperature-high"]);
+    expect(temps(90)).toEqual(["temperature-critical"]);
+    expect(temps(71, 75)).toEqual([]);
+    expect(temps(72, 75)).toEqual(["temperature-high"]);
+    expect(temps(75, 75)).toEqual(["temperature-critical"]);
+  });
+});
+
+describe("Pi throttle flags (#377)", () => {
+  it("decodes vcgencmd get_throttled", () => {
+    expect(parseGetThrottled("throttled=0x0\n")).toEqual({ underVoltage: false, throttled: false, underVoltageSinceBoot: false });
+    expect(parseGetThrottled("throttled=0x50005\n")).toEqual({ underVoltage: true, throttled: true, underVoltageSinceBoot: true });
+    expect(parseGetThrottled("throttled=0x8\n")!.throttled).toBe(true);   // soft temperature limit
+    expect(parseGetThrottled("throttled=0x10000\n")).toEqual({ underVoltage: false, throttled: false, underVoltageSinceBoot: true });
+    expect(parseGetThrottled("VCHI initialization failed")).toBeNull();
+  });
+
+  const stats = (readPiThrottle: () => Promise<string | null>, intel?: string) => new SystemStats({
+    helperPid: () => null, openCount: () => 0, dataDir: "/tmp", intervalMs: 999_999,
+    readFile: (p) => { if (intel !== undefined && p.endsWith("core_throttle_count")) return intel; throw new Error("nope"); },
+    readPiThrottle,
+  });
+  const sampleNow = async (s: SystemStats) => {
+    (s as unknown as { sample(): void }).sample();
+    await new Promise((r) => setTimeout(r, 5));
+    (s as unknown as { sample(): void }).sample();   // flags are one sample behind
+    return s.snapshot().now!;
+  };
+
+  it("a Pi reports its firmware flags, and under-voltage raises an alert and STRESSED", async () => {
+    const now = await sampleNow(stats(async () => "throttled=0x50005\n"));
+    expect(now).toMatchObject({ throttled: true, underVoltage: true, underVoltageSinceBoot: true });
+    expect(classifySystemAlerts(now).map((a) => a.id)).toContain("power-undervoltage");
+    expect(classifyHealth({ now, engineState: "running", warmed: true, safetyMode: false, helperRestartsRecent: 0, msSinceStart: 120_000 }).reason)
+      .toMatch(/under-voltage/);
+  });
+
+  it("past under-voltage is an attention alert only", async () => {
+    const now = await sampleNow(stats(async () => "throttled=0x10000\n"));
+    expect(classifySystemAlerts(now).map((a) => a.id).filter((id) => id.startsWith("power-"))).toEqual(["power-undervoltage-seen"]);
+  });
+
+  it("not a Pi: throttled stays null, and vcgencmd is asked only once", async () => {
+    const read = vi.fn(async () => null);
+    const s = stats(read);
+    const now = await sampleNow(s);
+    (s as unknown as { sample(): void }).sample();
+    expect(now.throttled).toBeNull();
+    expect(now.underVoltage).toBeUndefined();
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("an Intel counter wins: vcgencmd is never run", async () => {
+    const read = vi.fn(async () => "throttled=0x5\n");
+    const now = await sampleNow(stats(read, "3"));
+    expect(now.throttled).toBe(false);
+    expect(read).not.toHaveBeenCalled();
   });
 });

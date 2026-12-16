@@ -23,7 +23,10 @@ describe("thermal shed", () => {
   });
 
   /** Engine stops and starts when the box trips in this mode. */
-  async function heatIn(mode: "scan" | "cb" | "hf"): Promise<number> {
+  async function heatIn(
+    mode: "scan" | "cb" | "hf",
+    { hotC = 95, thermal }: { hotC?: number; thermal?: { tripC: number; recoverC: number } } = {},
+  ): Promise<number> {
     // The sampler runs on a 2.5 s interval. Only that is faked: supertest needs real timers.
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     dir = mkdtempSync(join(tmpdir(), "kshed-"));
@@ -33,9 +36,11 @@ describe("thermal shed", () => {
       configStore: new ConfigStore(join(dir, "config.json")), engine, activityLog: new ActivityLog(100), wsHub: new WsHub(),
       staticDir: dir, selfProtect: true,
       statsReadFile: (p) => { if (p.endsWith("/temp")) return String(milliC); throw new Error("not faked"); },
+      statsReadPiThrottle: async () => null,
     });
     const cfg = (await request(server).get("/api/config")).body;
-    await request(server).put("/api/config").send({ ...cfg, scan: { ...cfg.scan, closeCall: true }, spyserver: { host: "airspy.local" } });
+    const put = await request(server).put("/api/config").send({ ...cfg, scan: { ...cfg.scan, closeCall: true }, spyserver: { host: "airspy.local" }, ...(thermal ? { thermal } : {}) });
+    expect(put.status).toBe(200);
     await request(server).post("/api/channels").send({ freq: 145_130_000, alphaTag: "S", mode: "nfm", enabled: true });
     await request(server).post("/api/scan/start");
     await request(server).post("/api/mode").send({ mode });
@@ -44,7 +49,7 @@ describe("thermal shed", () => {
     const start = engine.start.bind(engine);
     engine.stop = async () => { cycles++; return stop(); };
     engine.start = async (c) => { cycles++; return start(c); };
-    milliC = 95_000;
+    milliC = hotC * 1000;
     vi.advanceTimersByTime(2_500);
     await new Promise((r) => setTimeout(r, 30));
     return cycles;
@@ -60,5 +65,14 @@ describe("thermal shed", () => {
 
   it("a trip while scanning with Close Call on restarts, to shed it", async () => {
     expect(await heatIn("scan")).toBe(2);
+  });
+
+  // config.thermal (#377): the MacBook's 90/78 by default, about 75/68 on a Pi.
+  it("by default 80 °C is no trip: the MacBook's line is 90", async () => {
+    expect(await heatIn("scan", { hotC: 80 })).toBe(0);
+  });
+
+  it("with the Pi's limits, 76 °C trips and sheds", async () => {
+    expect(await heatIn("scan", { hotC: 76, thermal: { tripC: 75, recoverC: 68 } })).toBe(2);
   });
 });
