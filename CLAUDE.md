@@ -311,8 +311,12 @@ even with green checks.
   plays (`volumeBoostDb`, applied in `index.ts` releaseSpeaker and `mixerOpts`). The scanner's
   mute is the scanner's only (operator, 2026-12-03): the card is unmuted while the phone plays
   (`overridesMute`), and `config.audio.muted` goes back on before the scanner reclaims the card.
-  The wall's Sleeve (`dashboard/sleeveView.ts`, `.sleeveStage`) covers every stage while a phone plays,
-  with the map paused: cover, title, artist, album, and one line on what the radio last heard. Track
+  The wall's Sleeve (`dashboard/sleeveView.ts`): a new track covers every stage with the full Sleeve
+  (`.sleeveStage`, map paused): cover, title, artist, album, and one line on what the radio last heard.
+  After `display.sleeve.fullMs` (5 s; 0 = never) it shrinks to a credit in the bottom-right corner
+  (`.sleeveCredit`, #391) and the stage underneath runs. A page loaded mid-song starts at the credit,
+  and cover art arriving late is not a new track. The one cover element slides between the two spots
+  (transform only); a new picture replaces the old only once loaded. Track
   info comes from shairport-sync's metadata FIFO (`airplayMeta.ts`, `shairport-metadata.pipe` beside
   the config). The wash behind the cover is painted once per picture; nothing on it moves.
 - **Engine abstraction.** Everything runs behind the `ScannerEngine` interface

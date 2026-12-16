@@ -331,15 +331,22 @@ html[data-page="dashboard"] .kc-space__light[data-cond="fair"] { background: var
 html[data-page="dashboard"] .kc-space__light[data-cond="poor"] { background: var(--kc-k-poor); }
 html[data-page="dashboard"] .kc-space__storms { color: var(--kc-coral); }
 
-/* ── The Sleeve: AirPlay's stage (sleeveView.ts, picked from mockups 2026-12-02) ──
-   Over every other stage while a phone plays; the map is paused under it. The wash is one
-   still gradient between the cover's two strongest colours (--sleeve-a/b, set once per
-   picture): no blur, no filter, nothing that moves. The clock stays where it always is. */
+/* ── The Sleeve: AirPlay on the wall (sleeveView.ts, picked from mockups 2026-12-02) ──
+   A new track shows the full Sleeve over every stage, map paused (.sleeveStage). Then it shrinks
+   to a credit in the bottom-right corner (.sleeveCredit, #391, picked 2026-12-16) and the stage
+   underneath runs. The wash is one still gradient between the cover's two strongest colours
+   (--sleeve-a/b, set once per picture): no blur, no filter. The credit's card is solid for the
+   same reason: nothing blurs the live map. The cover is one element that slides between its two
+   spots (transform only, once per change); everything else fades. */
 html[data-page="dashboard"] .kc-sleeve { display: none; }
-html[data-page="dashboard"] .dash.sleeveStage .kc-sleeve {
-  display: block; position: absolute; inset: 0; z-index: 2;
-  background:
-    linear-gradient(135deg, var(--sleeve-a, var(--kc-raised)) 0%, var(--sleeve-b, var(--kc-cb-ground)) 100%);
+html[data-page="dashboard"] .dash.sleeveStage .kc-sleeve,
+html[data-page="dashboard"] .dash.sleeveCredit .kc-sleeve {
+  display: block; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+}
+html[data-page="dashboard"] .kc-sleeve__wash {
+  position: absolute; inset: 0;
+  background: linear-gradient(135deg, var(--sleeve-a, var(--kc-raised)) 0%, var(--sleeve-b, var(--kc-cb-ground)) 100%);
+  transition: opacity 0.9s ease, visibility 0s;
 }
 html[data-page="dashboard"] .dash.sleeveStage .mapBase { visibility: hidden; }
 html[data-page="dashboard"] .dash.sleeveStage .kc-corner,
@@ -347,16 +354,20 @@ html[data-page="dashboard"] .dash.sleeveStage .kc-recent,
 html[data-page="dashboard"] .dash.sleeveStage .kc-space { display: none; }
 html[data-page="dashboard"] .dash.sleeveStage .kc-clock { top: 2rem; right: 2.2rem; }
 html[data-page="dashboard"] .kc-sleeve__cover {
-  position: absolute; left: 8vw; top: 50%; transform: translateY(-50%);
-  width: 65vh; height: 65vh; object-fit: cover; border-radius: 6px;
+  position: absolute; left: 8vw; top: calc(50% - 32.5vh);
+  width: 65vh; height: 65vh; border-radius: 6px; overflow: hidden;
   box-shadow: 0 30px 80px var(--kc-backdrop);
+  transform-origin: 0 0;
+  transition: transform 1.15s cubic-bezier(0.6, 0, 0.2, 1), box-shadow 1.15s;
 }
-html[data-page="dashboard"] .kc-sleeve__cover--none {
-  display: grid; place-items: center; background: var(--kc-raised); color: var(--kc-mute);
+html[data-page="dashboard"] .kc-sleeve__cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+html[data-page="dashboard"] .kc-sleeve__none {
+  width: 100%; height: 100%; display: grid; place-items: center; background: var(--kc-raised); color: var(--kc-mute);
 }
-html[data-page="dashboard"] .kc-sleeve__cover--none svg { width: 30%; height: 30%; stroke-width: 1.25; }
+html[data-page="dashboard"] .kc-sleeve__none svg { width: 30%; height: 30%; stroke-width: 1.25; }
 html[data-page="dashboard"] .kc-sleeve__text {
   position: absolute; left: calc(8vw + 65vh + 5vw); right: 4vw; top: 50%; transform: translateY(-40%);
+  transition: opacity 0.35s, visibility 0s;
 }
 html[data-page="dashboard"] .kc-sleeve__title {
   font-size: 4.25rem; font-weight: 800; line-height: 1.02; letter-spacing: -0.02em; color: var(--kc-ink);
@@ -372,5 +383,33 @@ html[data-page="dashboard"] .kc-sleeve__album {
 }
 html[data-page="dashboard"] .kc-sleeve__radio {
   position: absolute; left: 8vw; bottom: 1.6rem; font-size: var(--kc-k-pill); color: var(--kc-mute);
+  transition: opacity 0.35s, visibility 0s;
 }
 html[data-page="dashboard"] .kc-sleeve__radio i { font-style: normal; color: var(--kc-glass); }
+/* The credit's card: the cover lands on its right end, title and artist right-aligned beside it. */
+html[data-page="dashboard"] .kc-sleeve__credit {
+  position: absolute; right: 2.2vw; bottom: 5.5vh; box-sizing: border-box;
+  min-height: calc(15vh + 2.6vh); max-width: 42vw;   /* the cover (15vh) and its 1.3vh inset */
+  padding: 1.3vh calc(15vh + 2.9vh) 1.3vh 2.4vh;
+  display: flex; flex-direction: column; justify-content: center; text-align: right;
+  border-radius: var(--kc-r-key); background: color-mix(in srgb, var(--kc-well) 88%, transparent);
+  box-shadow: inset 0 0 0 1px var(--kc-well-edge), var(--kc-lift-shadow);
+  opacity: 0; visibility: hidden; transition: opacity 0.5s, visibility 0s 0.5s;
+}
+html[data-page="dashboard"] .kc-sleeve__ct {
+  font-size: 3.2vh; font-weight: 700; color: var(--kc-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html[data-page="dashboard"] .kc-sleeve__ca {
+  margin-top: 0.3vh; font-size: 2.5vh; color: var(--kc-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html[data-page="dashboard"] .kc-sleeve__ca i { font-style: normal; color: var(--kc-glass); margin-right: 0.4em; font-size: 0.65em; vertical-align: 0.15em; }
+/* Credit phase: the wash and the big text fade out (then stop drawing), the card fades in once
+   the cover has nearly landed, and the cover sits in the card's right end. */
+html[data-page="dashboard"] .dash.sleeveCredit .kc-sleeve__wash { opacity: 0; visibility: hidden; transition: opacity 0.9s ease, visibility 0s 0.9s; }
+html[data-page="dashboard"] .dash.sleeveCredit .kc-sleeve__text,
+html[data-page="dashboard"] .dash.sleeveCredit .kc-sleeve__radio { opacity: 0; visibility: hidden; transition: opacity 0.35s, visibility 0s 0.35s; }
+html[data-page="dashboard"] .dash.sleeveCredit .kc-sleeve__credit { opacity: 1; visibility: visible; transition: opacity 0.5s 0.7s, visibility 0s; }
+html[data-page="dashboard"] .dash.sleeveCredit .kc-sleeve__cover {
+  left: auto; top: auto; right: calc(2.2vw + 1.3vh); bottom: calc(5.5vh + 1.3vh);
+  width: 15vh; height: 15vh; box-shadow: var(--kc-lift-shadow);
+}
