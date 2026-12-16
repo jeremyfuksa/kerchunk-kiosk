@@ -642,6 +642,16 @@ export const configSchema = z.object({
     // AGC level (-18 dBFS) on 2026-12-02. Never lifts the control past 0 dB.
     gainDb: z.number().min(0).max(30).default(8),
   }).optional(),
+  // The latch tracker (#386, spec 2026-12-15-home-view "The latch"): when a heard signal stops
+  // being shown as on. Live: each event and tick reads the current values. Defaults in latch.ts.
+  latch: z.object({
+    fullLookMs: z.number().int().min(100).max(10_000).optional(),          // a shorter visit is not a miss
+    missesToClose: z.number().int().min(1).max(10).optional(),             // one fewer dims it
+    fadeAfterMs: z.number().int().min(10_000).max(86_400_000).optional(),  // city and CB, no look this long
+    swFadeAfterMs: z.number().int().min(10_000).max(86_400_000).optional(),
+    forgetAfterMs: z.number().int().min(60_000).max(86_400_000).optional(),
+    closeCallMs: z.number().int().min(5_000).max(3_600_000).optional(),
+  }).optional(),
   // HF mode (spec 2026-11-02-hf-mode). Needs spyserver. Every absent knob takes its default
   // from hf/sweep.ts. Applies live, except bands, which apply on entering HF mode.
   hf: z.object({

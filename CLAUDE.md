@@ -290,6 +290,13 @@ even with green checks.
   `neverHold`, so `WidebandEngine` never holds or re-arms a dwell, not even for a Close Call lane or an
   alert pull-in. Same lanes and rate as scan, so switching is a retune. The wall shows the city map
   (pill "Home") until the home picture exists (#389). A SAME break-in returns to home.
+- **The latch** (`latch.ts`, #386): what's on, kept until a look says otherwise; the home picture
+  will draw from it. Pure, fed every engine event in `server.ts`, ticked every 5 s, served by
+  `GET /api/signals` and WS `latch` / `latchEnd`. It depends on `release` carrying `reason: "hop"`
+  from `releaseOpenOnHop` (a hop is not an end) and on `tuned.channelIds` (what a look covered).
+  Close Call (`cc_<hz>`) ends on a timer; shortwave latches from the HF survey, only in HF mode.
+  Rarity: `rarity.ts`, by frequency from `history.db` for the local hour, one query an hour.
+  Knobs: `config.latch`.
 - **HF mode** (`POST /api/mode {mode:"hf"}`, needs `config.spyserver`): `hf/sweep.ts` decides (pure),
   and its default bands stay out of US ham bands (operator, 2026-11-03; a test holds them to it).
   `hf/controller.ts` drives it. One window at a time on a fixed timer, playing one in-band carrier the

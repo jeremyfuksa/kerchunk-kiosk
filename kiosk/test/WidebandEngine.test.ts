@@ -385,6 +385,22 @@ describe("WidebandEngine", () => {
     expect(logs.some((m) => m.includes("max-hold"))).toBe(true);
   });
 
+  it("the latch's view (#386): a hop's release says hop, an active carries the open's dB", async () => {
+    const tunes = tmpFile("tunes");
+    const { engine, events } = makeEngine(
+      { FAKE_WB_TUNES_FILE: tunes, FAKE_WB_SCRIPT: `{"ev":"open","id":"${VHF_A.id}","db":-11.5}` },   // never closes
+      { groupDwellMs: 300 },
+    );
+    await engine.start(cfg([VHF_A, VHF_B, UHF], { neverHold: true }));
+    const released = await waitFor(() => events.some((e) => e.type === "release" && e.channelId === VHF_A.id), 2_000);
+    await engine.stop();
+    expect(released).toBe(true);
+    const active = events.find((e) => e.type === "active" && e.channel.id === VHF_A.id);
+    expect(active && active.type === "active" ? active.db : undefined).toBe(-11.5);
+    const rel = events.find((e) => e.type === "release" && e.channelId === VHF_A.id);
+    expect(rel && rel.type === "release" ? rel.reason : undefined).toBe("hop");
+  });
+
   it("a single group never hops", async () => {
     const tunes = tmpFile("tunes");
     const { engine } = makeEngine({ FAKE_WB_TUNES_FILE: tunes });

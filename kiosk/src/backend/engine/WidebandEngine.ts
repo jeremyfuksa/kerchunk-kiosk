@@ -775,7 +775,7 @@ export class WidebandEngine implements ScannerEngine {
         this.recordActivity(ev.id);
         this.openIds.add(ev.id);
         const ts = this.now();
-        this.emit({ type: "active", channel, freq: channel.freq, ts, ...this.unproven() });
+        this.emit({ type: "active", channel, freq: channel.freq, ts, ...this.unproven(), ...(typeof ev.db === "number" ? { db: ev.db } : {}) });
         if (typeof ev.db === "number") this.emit({ type: "signal", dbfs: ev.db, ts });
         break;
       }
@@ -925,7 +925,7 @@ export class WidebandEngine implements ScannerEngine {
   private releaseOpenOnHop(): void {
     const ts = this.now();
     if (this.openIds.size === 0) return;
-    for (const id of this.openIds) this.emit({ type: "release", channelId: id, ts });
+    for (const id of this.openIds) this.emit({ type: "release", channelId: id, ts, reason: "hop" });
     this.openIds.clear();
     // Consumers (dashboard, admin live, ws) clear their now-playing on idle;
     // the helper's late close used to deliver it, and is now dropped as stale.
