@@ -4,6 +4,7 @@
 #include <cmath>
 #include <map>
 
+#include "fft_plan.hpp"
 #include "iq_rate.hpp"
 
 namespace kc {
@@ -16,7 +17,7 @@ CarrierSurvey::CarrierSurvey(int rate)
   }
   in_.reset(fftwf_alloc_complex(CC_FFT));
   out_.reset(fftwf_alloc_complex(CC_FFT));
-  plan_.reset(fftwf_plan_dft_1d(CC_FFT, in_.get(), out_.get(), FFTW_FORWARD, FFTW_MEASURE));
+  plan_.reset(fft_plan_1d(CC_FFT, in_.get(), out_.get(), FFTW_FORWARD));
 }
 
 void CarrierSurvey::reset(double center_hz) {

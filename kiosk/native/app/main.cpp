@@ -2,6 +2,7 @@
 // plus the replay mode (--iq-file) used by benches and tests.
 #include <csignal>
 #include <sys/resource.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <atomic>
@@ -21,6 +22,7 @@
 
 #include "cli.hpp"
 #include "engine.hpp"
+#include "fft_plan.hpp"
 #include "live.hpp"
 #include "multimon.hpp"
 #include "outputs.hpp"
@@ -120,6 +122,10 @@ static int run_live(const kc::Cli& c) {
   std::unique_ptr<kc::FdPump> tee;
   std::unique_ptr<kc::Multimon> mm;
   // Engine first: all FFTW planning happens here, before any other thread exists.
+  // With --fftw-wisdom, sizes the file doesn't cover start on quick plans and are measured after
+  // `ready` by a separate low-priority learner (fft_plan.hpp): a cold Pi 4 took ~50 s inline.
+  if (!c.fftw_wisdom.empty() && !kc::fft_use_wisdom(c.fftw_wisdom))
+    log("fftw: no usable wisdom in " + c.fftw_wisdom + "; planning quickly and measuring in the background");
   std::unique_ptr<kc::Engine> eng;
   try {
     eng = std::make_unique<kc::Engine>(
@@ -194,11 +200,26 @@ static int run_live(const kc::Cli& c) {
   if (alsa) alsa->start();
   src.start();
   events.emit({{"ev", "ready"}});   // device open, threads up: Node sends its first tune now
+  // After ready, so measuring never delays the first tune.
+  long learner = 0;
+  if (const std::string spec = kc::fft_cold_spec(); !spec.empty()) {
+    char exe[4096];
+    const ssize_t len = ::readlink("/proc/self/exe", exe, sizeof exe - 1);
+    learner = len > 0 ? (exe[len] = '\0', kc::fft_spawn_learner(exe)) : -1;
+    log(learner > 0 ? "fftw: measuring " + spec + " in the background (pid " + std::to_string(learner) + ")"
+                    : "fftw: could not start the background measure; plans stay quick this run");
+  }
+  auto reap_at = std::chrono::steady_clock::now();
   kc::LiveLoop loop(*eng, src, cmds, c.eng.rate);
   int rc = 0;
   auto stats_at = std::chrono::steady_clock::now();
   while (!g_stop && !loop.quit()) {
     if (alsa) alsa->set_released(g_speaker_released.load(std::memory_order_relaxed));
+    // Reap the learner when it finishes, so it doesn't linger as a zombie for the helper's life.
+    if (learner > 0 && std::chrono::steady_clock::now() - reap_at >= std::chrono::seconds(1)) {
+      reap_at = std::chrono::steady_clock::now();
+      if (::waitpid((pid_t)learner, nullptr, WNOHANG) != 0) learner = 0;
+    }
     if (alsa && std::chrono::steady_clock::now() - stats_at >= std::chrono::duration<double>(kc::AUDIO_STATS_EVERY_S)) {
       stats_at = std::chrono::steady_clock::now();
       const std::string line = kc::AlsaSink::format_stats(alsa->take_stats(), kc::AUDIO_STATS_EVERY_S);
@@ -248,6 +269,12 @@ int main(int argc, char** argv) {
   if (!kc::parse_cli(argc, const_cast<const char* const*>(argv), c, err)) {
     std::fprintf(stderr, "kerchunk-dsp: %s\n", err.c_str());
     return 2;
+  }
+  if (!c.fftw_learn.empty()) {
+    if (c.fftw_wisdom.empty()) { std::fprintf(stderr, "kerchunk-dsp: --fftw-learn needs --fftw-wisdom\n"); return 2; }
+    const bool ok = kc::fft_learn(c.fftw_wisdom, c.fftw_learn,
+                                  [](const std::string& m) { std::fprintf(stderr, "kerchunk-dsp: %s\n", m.c_str()); });
+    return ok ? 0 : 1;
   }
   if (!c.iq_file.empty()) return run_replay(c);
   const int rc = run_live(c);   // every live teardown (devices, pumps, events) has run by now

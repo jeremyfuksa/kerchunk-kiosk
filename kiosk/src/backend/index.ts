@@ -97,6 +97,9 @@ const watchdogOpts = {
   ...(config.scan.helperReadyTimeoutMs !== undefined ? { readyTimeoutMs: config.scan.helperReadyTimeoutMs } : {}),
   ...(config.scan.helperSilenceTimeoutMs !== undefined ? { silenceTimeoutMs: config.scan.helperSilenceTimeoutMs } : {}),
 };
+// Saved FFTW plans, shared by BOTH helpers, next to config.json. A missing or
+// stale file is fine: the helper starts on quick plans and rebuilds it.
+const fftwOpts = { fftwWisdomPath: join(dirname(CONFIG_PATH), "fftw-wisdom") };
 
 // Operator knob: config.scan.maxHoldMs (omitted = the engine's 180 s).
 const maxHold = config.scan.maxHoldMs !== undefined ? { maxHoldMs: config.scan.maxHoldMs } : {};
@@ -106,6 +109,7 @@ const engine =
       ...deviceOpts(scanRadio),
       ...restartBackoffOpts,
       ...watchdogOpts,
+      ...fftwOpts,
       ...maxHold,
       // Squelch-calibration data (per-episode quieting stats), next to config.json.
       txStatsPath: join(dirname(CONFIG_PATH), "txstats.jsonl"),
@@ -137,6 +141,7 @@ const weatherEngine = widebandFamily && weatherRadio && config.weatherChannel
       ...deviceOpts(weatherRadio),
       ...restartBackoffOpts,
       ...watchdogOpts,
+      ...fftwOpts,
       sampleRateHz: WEATHER_RATE_HZ,
       lanes: WEATHER_LANES,
       centerOffsetHz: WEATHER_CENTER_OFFSET_HZ,

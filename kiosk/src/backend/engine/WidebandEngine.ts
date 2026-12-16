@@ -112,6 +112,12 @@ export interface WidebandEngineOptions {
    *  txstat events are ignored. The scanner engine only (index.ts). Never
    *  forwarded as an EngineEvent / over WS. */
   txStatsPath?: string;
+  /** Saved FFTW plans (`--fftw-wisdom`). With it, the helper starts on quick
+   *  plans for any size the file lacks and measures them in a separate
+   *  low-priority process for next time; without it, it measures inline at
+   *  startup, which takes ~50 s on a Pi 4 (past the ready watchdog). Unset =
+   *  no flag. Both helpers share one file (index.ts). */
+  fftwWisdomPath?: string;
 }
 
 // Defaults when config omits scan.windowBandwidthHz / lanesPerGroup /
@@ -283,6 +289,7 @@ export class WidebandEngine implements ScannerEngine {
   private readyTimer: NodeJS.Timeout | null = null;
   private silenceTimer: NodeJS.Timeout | null = null;
   private readonly txStats: TxStatsLog | null;
+  private readonly fftwWisdomPath: string | undefined;
 
   constructor(opts: WidebandEngineOptions = {}) {
     this.rtlIndexResolver = opts.rtlIndex;
@@ -305,6 +312,7 @@ export class WidebandEngine implements ScannerEngine {
     this.maxHoldMs = opts.maxHoldMs ?? 180_000;
     this.log = opts.log ?? ((m) => console.warn(m));
     this.now = opts.now ?? Date.now;
+    this.fftwWisdomPath = opts.fftwWisdomPath;
     this.txStats = opts.txStatsPath
       ? new TxStatsLog(opts.txStatsPath, { log: this.log, now: this.now })
       : null;
@@ -624,6 +632,7 @@ export class WidebandEngine implements ScannerEngine {
     if (cfg.sameEnable) args.push("--same-enable");
     if (this.speakerReleased && cfg.audioSink !== "none") args.push("--speaker-released");
     if (!spy && cfg.gain !== "auto") args.push("--gain", String(cfg.gain));
+    if (this.fftwWisdomPath) args.push("--fftw-wisdom", this.fftwWisdomPath);
     // Quieting squelch threshold on kerchunk-dsp's own dB scale (default -6).
     if (cfg.nativeQuietDb !== undefined) args.push("--quiet-db", String(cfg.nativeQuietDb));
     // AM vs FM loudness balance (airband ran hot vs FM, 2026-09-26).

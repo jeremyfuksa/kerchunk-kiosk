@@ -6,6 +6,8 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "fft_plan.hpp"
+
 namespace kc {
 namespace {
 bool to_double(const std::string& s, double& v) {
@@ -55,6 +57,8 @@ bool parse_cli(int argc, const char* const* argv, Cli& c, std::string& err) {
     else if (k == "--sink") { if (!val(c.sink)) return false; }
     else if (k == "--gain") { if (!val(c.gain)) return false; if (c.gain != "auto" && !to_double(c.gain, d)) { err = "--gain must be auto or dB"; return false; } }
     else if (k == "--rtl-serial") { if (!val(c.rtl_serial)) return false; }
+    else if (k == "--fftw-wisdom") { if (!val(c.fftw_wisdom) || c.fftw_wisdom.empty()) { err = "--fftw-wisdom must be a file path"; return false; } }
+    else if (k == "--fftw-learn") { if (!val(c.fftw_learn) || !fft_check_spec(c.fftw_learn, err)) { if (err.empty()) err = "missing value for --fftw-learn"; return false; } }
     else if (k == "--spyserver") {
       if (!val(v)) return false;
       const size_t colon = v.rfind(':');

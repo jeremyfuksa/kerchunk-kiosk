@@ -48,6 +48,19 @@ running helper is safe. It's a real C++ compile, not just `tsc`/`vite`: a
 thermal cost like any other build. `npm run test:native` builds and runs the
 C++ unit tests.
 
+**Saved FFT plans** (`fftw-wisdom`, next to `config.json`). The helper plans
+its FFTs with FFTW_MEASURE, which times candidate algorithms. On x86 that
+takes a moment; on a Pi 4 it took about 50 s per start, past the 10 s ready
+watchdog. So the backend passes `--fftw-wisdom <dir>/fftw-wisdom` to both
+helpers. A size the file covers gets its measured plan at once. A size it
+doesn't starts on a quick plan, and the helper launches a copy of itself at
+nice 19 (`--fftw-learn`) that measures those sizes and saves the file for the
+next start: the log says `fftw: measuring … in the background`, then
+`fftw: wisdom saved`. On the Pi that takes about a minute, after which
+starts and respawns reach `ready` in about 0.5 s. A missing, damaged or
+foreign file (one copied from another machine) is ignored and rebuilt the
+same way; deleting it is always safe. Code: `kiosk/native/src/fft_plan.cpp`.
+
 **Verify:**
 
 ```sh

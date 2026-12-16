@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "fft_plan.hpp"
 #include "fir.hpp"
 
 namespace kc {
@@ -32,9 +33,9 @@ Channelizer::Channelizer(int rate) : rate_(rate) {
   ph.reset();
   H_.resize(n_);
   for (int i = 0; i < n_; i++) H_[i] = cf(fout_[i][0], fout_[i][1]);
-  // MEASURE may scribble on the buffers, so plan before zeroing the input history.
-  pf_.reset(fftwf_plan_dft_1d(n_, fin_.get(), fout_.get(), FFTW_FORWARD, FFTW_MEASURE));
-  pl_.reset(fftwf_plan_dft_1d(LANE_BINS, lin_.get(), lout_.get(), FFTW_BACKWARD, FFTW_MEASURE));
+  // MEASURE may scribble on the buffers, so plan before zeroing the input history (fft_plan.hpp).
+  pf_.reset(fft_plan_1d(n_, fin_.get(), fout_.get(), FFTW_FORWARD));
+  pl_.reset(fft_plan_1d(LANE_BINS, lin_.get(), lout_.get(), FFTW_BACKWARD));
   std::memset(fin_.get(), 0, sizeof(fftwf_complex) * n_);
 }
 
