@@ -38,3 +38,40 @@ describe("LiveStore resync flag", () => {
     expect(live.resyncPending).toBe(true);
   });
 });
+
+describe("LiveStore audio writes vs stale config reads", () => {
+  const read = { volume: 70, muted: false };
+
+  it("applies a read when no write happened", () => {
+    const live = new LiveStore();
+    expect(live.applyAudio(live.audioMark(), { volume: 41, muted: true })).toBe(true);
+    expect(live.state.volume).toBe(41);
+    expect(live.state.muted).toBe(true);
+  });
+
+  it("drops a read that started before a write", async () => {
+    const live = new LiveStore();
+    const mark = live.audioMark(); // poll's GET /api/config goes out
+    await live.writeAudio({ volume: 20 }, async () => {}); // operator lets go
+    expect(live.applyAudio(mark, read)).toBe(false); // old value comes back
+    expect(live.state.volume).toBe(20);
+  });
+
+  it("drops a read that lands while the write is still unsent", async () => {
+    const live = new LiveStore();
+    let release!: () => void;
+    const sent = live.writeAudio({ muted: true }, () => new Promise<void>((r) => { release = r; }));
+    expect(live.applyAudio(live.audioMark(), read)).toBe(false);
+    expect(live.state.muted).toBe(true);
+    release();
+    await sent;
+    expect(live.applyAudio(live.audioMark(), { volume: 20, muted: true })).toBe(true);
+  });
+
+  it("a failed send still lets later reads through", async () => {
+    const live = new LiveStore();
+    await expect(live.writeAudio({ volume: 5 }, () => Promise.reject(new Error("refused")))).rejects.toThrow();
+    expect(live.applyAudio(live.audioMark(), read)).toBe(true);
+    expect(live.state.volume).toBe(70);
+  });
+});

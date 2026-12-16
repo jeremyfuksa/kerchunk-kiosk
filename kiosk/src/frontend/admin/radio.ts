@@ -33,6 +33,9 @@ export const ALERT_COUNT = 25;
 /** How long the Pause key suppresses the current channel, in seconds (drives
  *  both the API call and the key's label). */
 export const PAUSE_S = 1800;
+/** How long a volume drag may sit still before the slider follows the store
+ *  again (a drag that ends where it started fires no `change`). */
+export const DRAG_IDLE_MS = 5000;
 
 /** "30 min", "1 h", "1 h 30 min" for a whole-minute duration. */
 /** The HF and CB keys: on from anywhere, and off back to the scan. */
@@ -132,6 +135,11 @@ export function mountRadio(ctx: Ctx): void {
   const pause = $<HTMLButtonElement>("#kcPause");
   const lock = $<HTMLButtonElement>("#kcLock");
   const vol = $<HTMLInputElement>("#kcVol");
+  // True from the first `input` of a drag until `change`, blur, or
+  // DRAG_IDLE_MS with no movement. See paint().
+  let dragging = false;
+  let dragTimer: ReturnType<typeof setTimeout> | undefined;
+  const endDrag = (): void => { dragging = false; clearTimeout(dragTimer); };
   const volPct = $("#kcVolPct");
   const mute = $<HTMLButtonElement>("#kcMute");
 
@@ -184,8 +192,10 @@ export function mountRadio(ctx: Ctx): void {
     setDisabled(pause, !v.canLock);
     setDisabled(lock, !v.canLock);
     // Never fight the operator's thumb: the slider and its readout follow the
-    // store only while the slider isn't focused (repainted on blur).
-    if (document.activeElement !== vol) {
+    // store only while the slider isn't focused or being dragged (repainted on
+    // blur and on release). Focus alone isn't enough: phone browsers don't
+    // focus a range input, so a poll landing mid-drag snapped the thumb back.
+    if (document.activeElement !== vol && !dragging) {
       const vs = String(s.volume);
       if (vol.value !== vs) vol.value = vs;
       setText(volPct, `${s.volume}%`);
@@ -196,7 +206,7 @@ export function mountRadio(ctx: Ctx): void {
     face(mute, s.muted ? "volumeOff" : "volume", "Mute");
   }
   live.subscribe(paint);
-  vol.addEventListener("blur", () => paint(live.state));
+  vol.addEventListener("blur", () => { endDrag(); paint(live.state); });
 
   /** A write's failure, said as a toast (a bare `void` would drop it). */
   const say = (e: unknown): void => { dialogs.toast(e instanceof Error ? e.message : String(e)); };
@@ -262,9 +272,23 @@ export function mountRadio(ctx: Ctx): void {
 
   // `input` keeps the readout live while dragging; the write waits for `change`
   // so a drag is one request.
-  vol.addEventListener("input", () => { volPct.textContent = `${vol.value}%`; });
-  vol.addEventListener("change", () => { const v = Number(vol.value); live.set({ volume: v }); poller.run(() => api.setVolume(v)).catch(say); });
-  mute.addEventListener("click", () => { const m = !live.state.muted; live.set({ muted: m }); poller.run(() => api.setMuted(m)).catch(say); });
+  vol.addEventListener("input", () => {
+    volPct.textContent = `${vol.value}%`;
+    dragging = true;
+    // A drag that ends where it started fires no `change`: let go after a
+    // quiet spell so the slider follows the store again.
+    clearTimeout(dragTimer);
+    dragTimer = setTimeout(() => { endDrag(); paint(live.state); }, DRAG_IDLE_MS);
+  });
+  vol.addEventListener("change", () => {
+    const v = Number(vol.value);
+    endDrag();
+    live.writeAudio({ volume: v }, () => poller.run(() => api.setVolume(v))).catch(say);
+  });
+  mute.addEventListener("click", () => {
+    const m = !live.state.muted;
+    live.writeAudio({ muted: m }, () => poller.run(() => api.setMuted(m))).catch(say);
+  });
 
   // ── Recently heard
   const recent = $("#kcRecent");
