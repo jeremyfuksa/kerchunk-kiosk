@@ -159,7 +159,7 @@ additionally removes orphans (recorded on a hit that never filed) and enforces
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/system` | System stats snapshot + `safetyMode` + health verdict (`healthy`/`stressed`/`trouble`) + `coreCount` + `scanCoverage` (below). |
+| GET | `/api/system` | System stats snapshot + `safetyMode` + health verdict (`healthy`/`stressed`/`trouble`) + `limits` (`{ tripC, warnC }` from `config.thermal`) + `coreCount` + `scanCoverage` (below). On a Pi each sample also carries `underVoltage` and `underVoltageSinceBoot` (from `vcgencmd get_throttled`), and `throttled` comes from the same flags. |
 | GET | `/api/status` | See above (external consumer). |
 | GET | `/api/hf/log` | HF reception log: `{ nights, night, rows }`, `?night=YYYY-MM-DD` (default latest). A row's `playedTs` is when it last played, `null` if never. |
 | GET | `/api/logs` | See above (external consumer). |

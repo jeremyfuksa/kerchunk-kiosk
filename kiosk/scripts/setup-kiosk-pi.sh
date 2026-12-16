@@ -107,10 +107,12 @@ fi
 # No `input` group: it grants read of ALL /dev/input/* (keyboards/mice) — a
 # keyboard-sniffing risk for a service user. cage gets input via seatd/logind,
 # and the dashboard is output-only, so the kiosk does not need it.
-# video/render are only for the local display (cage + chromium run as kerchunk).
-sudo usermod -aG audio,plugdev kerchunk
+# video: vcgencmd get_throttled (/dev/vcio_gencmd) for System health's throttle
+# and under-voltage flags (#377), and the local display. render is only for the
+# local display (cage + chromium run as kerchunk).
+sudo usermod -aG audio,plugdev,video kerchunk
 if [ "$WITH_DISPLAY" -eq 1 ]; then
-  sudo usermod -aG video,render kerchunk
+  sudo usermod -aG render kerchunk
 fi
 
 echo "[setup] Building the app (using whatever node is on PATH for the build)..."
@@ -132,6 +134,7 @@ if [ ! -f "$STATE_DIR/config.json" ]; then
 {
   "version": 1,
   "scan": { "sampleRate": 12000, "squelchLevel": 1800, "gain": "auto", "dwellMs": 1500 },
+  "thermal": { "tripC": 75, "recoverC": 68 },
   "audio": { "sink": "$AUDIO_SINK", "volume": 70, "muted": false, "mixerCard": "Headphones" },
   "channels": [
     { "id": "noaa", "freq": 162550000, "alphaTag": "NOAA WX", "mode": "nfm", "enabled": true }

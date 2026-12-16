@@ -117,6 +117,9 @@ overlay on the wall.
   server will clobber your edit on its next persist.
 - Config-only changes via `PUT /api/config` — non-scan fields (e.g. `alerts`)
   apply live with no engine restart.
+- Thermal self-protect: `config.thermal` `{ tripC, recoverC }` (90/78 default,
+  75/68 seeded on a Pi; recover must be below trip). At the trip the engine
+  sheds Close Call and sweeps; System health alerts at the trip and 3 °C under.
 
 ## Conventions that bite
 

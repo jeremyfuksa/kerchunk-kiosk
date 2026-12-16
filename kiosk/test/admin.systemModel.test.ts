@@ -44,6 +44,15 @@ describe("vitals", () => {
     expect(v.secondary[0]).toBe("RAM 95% · backend 90 MB — high");
     expect(v.secondary[1]).toBe("1 channel open");
   });
+  it("uses the backend's warn line (config.thermal) and shows the Pi's power flags (#377)", () => {
+    const pi = { ...now, tempC: 73, underVoltage: false, underVoltageSinceBoot: false };
+    const limits = { tripC: 75, warnC: 72 };
+    expect(vitals(snap({ now: pi, limits }))!.main[0]!.hot).toBe(true);
+    expect(vitals(snap({ now: pi }))!.main[0]!.hot).toBe(false);          // older backend: MacBook line
+    expect(vitals(snap({ now: pi, limits }))!.secondary).toContain("Power OK");
+    expect(vitals(snap({ now: { ...pi, underVoltageSinceBoot: true }, limits }))!.secondary).toContain("Power: under-voltage since boot");
+    expect(vitals(snap({ now: { ...pi, underVoltage: true }, limits }))!.secondary).toContain("Power: under-voltage now");
+  });
   it("degrades missing readings to dashes, and returns null with no sample", () => {
     const bare = { ...now, tempC: null, helperCpuPct: null, helperRssMb: null, diskFreeMb: null, throttled: null };
     const v = vitals(snap({ now: bare }))!;

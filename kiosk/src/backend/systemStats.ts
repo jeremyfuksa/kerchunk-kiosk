@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync, statfsSync } from "node:fs";
+import { execFile } from "node:child_process";
 import os from "node:os";
 import type { EngineState } from "./engine/ScannerEngine.js";
 
@@ -18,7 +19,11 @@ export interface SystemSample {
   memUsedPct: number;
   backendRssMb: number;
   tempC: number | null;      // hottest thermal zone
-  throttled: boolean | null; // cpu0 running well under its max clock
+  throttled: boolean | null; // held back by heat: Intel's throttle counter ticked, or a Pi's firmware flags
+  /** Pi only (vcgencmd get_throttled bit 0): the supply is under-voltage right now. */
+  underVoltage?: boolean | null;
+  /** Pi only (bit 16): under-voltage happened at some point since boot. */
+  underVoltageSinceBoot?: boolean | null;
   diskFreeMb: number | null; // the writable partition (history.db lives here)
   openCount: number;         // channels open at sample time (the correlation)
 }
@@ -31,14 +36,27 @@ export interface SystemAlert {
   help: string;
 }
 
-// Alert thresholds, calibrated to THIS appliance's reality. The box is
-// thermally saturated by design: steady-state runs ~82-83°C, so the old 82°C
-// "running hot" line sat on top of normal and fired around the clock. The
-// engine's safetyMode (server.ts) trips at 90°C and clears at 78°C — we align
-// the critical alert with that trip and place attention a few degrees below,
-// clear of the normal band.
-const TEMP_HIGH_C = 87;
-const TEMP_CRITICAL_C = 90;
+// Temperature alerts follow config.thermal (#377), the same line the engine's
+// safetyMode (server.ts) trips at: critical at tripC, "running hot" this far
+// below it. On the MacBook (90 °C) that is 87 °C, clear of its normal
+// 82-83 °C steady state; the old 82 °C line fired around the clock.
+export const TEMP_HIGH_MARGIN_C = 3;
+const DEFAULT_TRIP_C = 90;
+
+/** Pi firmware throttle word (vcgencmd get_throttled), decoded. */
+export interface PiThrottle { underVoltage: boolean; throttled: boolean; underVoltageSinceBoot: boolean }
+export function parseGetThrottled(out: string): PiThrottle | null {
+  const m = /throttled=(0x[0-9a-f]+|\d+)/i.exec(out);
+  if (!m) return null;
+  const v = Number(m[1]);
+  if (!Number.isFinite(v)) return null;
+  return {
+    underVoltage: (v & 0x1) !== 0,
+    // bit 1 ARM frequency capped, bit 2 throttled, bit 3 soft temperature limit.
+    throttled: (v & 0xe) !== 0,
+    underVoltageSinceBoot: (v & 0x10000) !== 0,
+  };
+}
 // Debounce: a load-driven metric must breach across this many consecutive
 // samples (~7.5s at the 2.5s cadence) before it raises, so a single hot
 // reading or a cold-start burst can't flap the banner on and off.
@@ -64,9 +82,12 @@ function sustained(recent: SystemSample[], pred: (s: SystemSample) => boolean): 
 export function classifySystemAlerts(
   now: SystemSample | null,
   recent: SystemSample[] = now ? [now] : [],
+  tripC: number = DEFAULT_TRIP_C,
 ): SystemAlert[] {
   if (!now) return [];
   const alerts: SystemAlert[] = [];
+  const TEMP_CRITICAL_C = tripC;
+  const TEMP_HIGH_C = tripC - TEMP_HIGH_MARGIN_C;
 
   // Temperature is driven purely by the reading. Throttling is NOT a trigger —
   // an idle Intel core dropping its clock is normal power management, not heat —
@@ -80,6 +101,16 @@ export function classifySystemAlerts(
     id: "temperature-high", severity: "attention", title: "Machine is running hot",
     message: `${now.tempC?.toFixed(1) ?? "Unknown"}°C${now.throttled ? " and CPU throttling detected" : ""}.`,
     help: "Check vents and fans. Consider disabling Close Call sweeps until it cools.",
+  });
+  if (now.underVoltage === true) alerts.push({
+    id: "power-undervoltage", severity: "severe", title: "Power supply too weak",
+    message: "The supply voltage is low right now, so the CPU is slowed and USB radios may drop out.",
+    help: "Use the official 5.1 V 3 A supply and a short, thick cable. Power the radios from a powered hub.",
+  });
+  else if (now.underVoltageSinceBoot === true) alerts.push({
+    id: "power-undervoltage-seen", severity: "attention", title: "Power supply dipped",
+    message: "The supply voltage went low at least once since boot.",
+    help: "Check the supply and cable. A dip under load usually means the supply is marginal.",
   });
   if (now.diskFreeMb !== null && now.diskFreeMb < 512) alerts.push({
     id: "disk-critical", severity: "severe", title: "Storage almost full",
@@ -154,6 +185,7 @@ export function classifyHealth(i: HealthInput): HealthVerdict {
   // and sweeps off, and both are usually already off, so "Close Call paused"
   // read as a lie on a box that never had it on.
   if (i.safetyMode) return { verdict: "stressed", reason: "Running hot — thermal protection active." };
+  if (i.now.underVoltage === true) return { verdict: "stressed", reason: "Power supply too weak (under-voltage)." };
   if (i.now.throttled === true) return { verdict: "stressed", reason: "CPU thermal-throttling." };
   if (i.helperRestartsRecent >= 1) return { verdict: "stressed", reason: "DSP helper restarted recently." };
 
@@ -173,7 +205,16 @@ export interface SystemStatsOptions {
   readFile?: (path: string) => string;
   /** Called after each sample; used for temporary machine self-protection. */
   onSample?: (sample: SystemSample) => void;
+  /** The thermal trip point (config.thermal.tripC), read at each snapshot. */
+  tripC?: () => number;
+  /** Runs `vcgencmd get_throttled` and resolves its stdout, or null on failure. Injectable for tests. */
+  readPiThrottle?: () => Promise<string | null>;
 }
+
+const defaultReadPiThrottle = (): Promise<string | null> => new Promise((resolve) => {
+  // Needs /dev/vcio_gencmd, group video (the Pi setup adds kerchunk to it).
+  execFile("vcgencmd", ["get_throttled"], { timeout: 2_000 }, (err, stdout) => resolve(err ? null : stdout));
+});
 
 const CLK_TCK = 100; // Linux USER_HZ; constant on every platform we run on
 
@@ -184,6 +225,11 @@ export class SystemStats {
   private lastCpu: { idle: number; total: number } | null = null;
   private lastHelper: { ticks: number; at: number; pid: number } | null = null;
   private lastThrottleCount: number | null = null;
+  /** Latest Pi firmware flags; refreshed asynchronously, one sample behind. */
+  private pi: PiThrottle | null = null;
+  /** "no": not a Pi (vcgencmd missing or refused), stop asking. */
+  private piState: "unknown" | "yes" | "no" = "unknown";
+  private piBusy = false;
 
   constructor(opts: SystemStatsOptions) {
     this.opts = {
@@ -191,6 +237,8 @@ export class SystemStats {
       ringSize: 120,           // ~5 minutes
       readFile: (p) => readFileSync(p, "utf8"),
       onSample: () => {},
+      tripC: () => DEFAULT_TRIP_C,
+      readPiThrottle: defaultReadPiThrottle,
       ...opts,
     };
   }
@@ -208,7 +256,13 @@ export class SystemStats {
 
   snapshot(): { now: SystemSample | null; ring: SystemSample[]; alerts: SystemAlert[] } {
     const now = this.ring[this.ring.length - 1] ?? null;
-    return { now, ring: this.ring, alerts: classifySystemAlerts(now, this.ring) };
+    return { now, ring: this.ring, alerts: classifySystemAlerts(now, this.ring, this.opts.tripC()) };
+  }
+
+  /** The temperature lines System health draws against (config.thermal). */
+  limits(): { tripC: number; warnC: number } {
+    const tripC = this.opts.tripC();
+    return { tripC, warnC: tripC - TEMP_HIGH_MARGIN_C };
   }
 
   private sample(): void {
@@ -221,7 +275,7 @@ export class SystemStats {
       memUsedPct: Math.round(100 * (1 - os.freemem() / os.totalmem())),
       backendRssMb: Math.round(process.memoryUsage().rss / 1048576),
       tempC: this.tempC(),
-      throttled: this.throttled(),
+      ...this.throttleState(),
       diskFreeMb: this.diskFreeMb(),
       openCount: this.opts.openCount(),
     };
@@ -276,6 +330,27 @@ export class SystemStats {
       }
       return max === null ? null : Math.round(max * 10) / 10;
     } catch { return null; }
+  }
+
+  private throttleState(): Pick<SystemSample, "throttled" | "underVoltage" | "underVoltageSinceBoot"> {
+    const intel = this.throttled();
+    if (intel !== null) return { throttled: intel };
+    // No Intel counter: a Pi reports through its firmware instead.
+    this.refreshPi();
+    if (this.piState !== "yes" || !this.pi) return { throttled: null };
+    return this.pi;
+  }
+
+  private refreshPi(): void {
+    if (this.piState === "no" || this.piBusy) return;
+    this.piBusy = true;
+    void this.opts.readPiThrottle().then((out) => {
+      const parsed = out === null ? null : parseGetThrottled(out);
+      if (parsed) { this.pi = parsed; this.piState = "yes"; }
+      else if (this.piState === "unknown") this.piState = "no";
+      // A Pi that answered before keeps its last flags through a failed read.
+    }).catch(() => { if (this.piState === "unknown") this.piState = "no"; })
+      .finally(() => { this.piBusy = false; });
   }
 
   private throttled(): boolean | null {
