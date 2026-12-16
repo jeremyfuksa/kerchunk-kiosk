@@ -6,7 +6,6 @@ import { LiveStore } from "./liveStore.js";
 import { Poller, POLL_MS, POLL_TICK_MS } from "./poller.js";
 import { mountDialogs, type Dialogs } from "./dialogs.js";
 import { glance, type SystemGlance } from "./verdict.js";
-import { withAudio } from "./live.js";
 import type { Ctx } from "./ctx.js";
 import { mountRadio } from "./radio.js";
 import { mountTune } from "./tune.js";
@@ -69,8 +68,9 @@ export function renderAdmin(root: HTMLElement): void {
   poller.add({
     name: "audio+triage", everyMs: POLL_MS.audio,
     run: async () => {
+      const mark = live.audioMark();
       const cfg = await api.getConfig();
-      live.set(withAudio(live.state, cfg.audio));
+      live.applyAudio(mark, cfg.audio);
       // Suppressed discoveries aren't in triage (same filter as the classic
       // admin's triage list), so they don't count.
       shell.setTriageCount((cfg.discoveries ?? []).filter((d) => !d.suppressedAt).length);

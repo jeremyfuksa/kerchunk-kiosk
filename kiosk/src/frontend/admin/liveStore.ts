@@ -5,7 +5,7 @@
 // from `state` via subscribe — one source, no drift between them.
 import { api } from "../lib/api.js";
 import { ReconnectingWs } from "../lib/wsClient.js";
-import { initialLive, reduceEvent, withStatus, type LiveState } from "./live.js";
+import { initialLive, reduceEvent, withAudio, withStatus, type LiveState } from "./live.js";
 
 export class LiveStore {
   state: LiveState = initialLive;
@@ -24,6 +24,34 @@ export class LiveStore {
   statusAt = Number.NEGATIVE_INFINITY;
   statusDue(now: number, everyMs: number): boolean {
     return this.resyncPending || now - this.statusAt >= everyMs;
+  }
+
+  // Volume and mute are written here first and on the wire after, through the
+  // sequential Poller. A config read can be on the wire across that gap, or
+  // queued ahead of the write, and come back with the old values. Without this
+  // guard it painted them over the operator's change, and the slider jumped
+  // back until the next read 15 s later.
+  private audioSeq = 0;
+  private audioPending = 0;
+
+  /** Apply a local volume/mute change now, then send it. Config reads that
+   *  started before it, or land while it is unsent, are not applied. */
+  async writeAudio(patch: Partial<Pick<LiveState, "volume" | "muted">>, send: () => Promise<unknown>): Promise<void> {
+    this.audioSeq++;
+    this.audioPending++;
+    this.set(patch);
+    try { await send(); } finally { this.audioPending--; }
+  }
+
+  /** Take before fetching config; pass to applyAudio with the result. */
+  audioMark(): number { return this.audioSeq; }
+
+  /** Apply volume/mute read from the server, unless a local write began after
+   *  `mark` or is still unsent. Returns whether it applied. */
+  applyAudio(mark: number, a: { volume: number; muted: boolean }): boolean {
+    if (this.audioPending > 0 || mark !== this.audioSeq) return false;
+    this.set(withAudio(this.state, a));
+    return true;
   }
 
   subscribe(fn: (s: LiveState) => void): () => void {
