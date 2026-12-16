@@ -29,6 +29,15 @@ describe("display shell tokens", () => {
     expect(wall["--kc-k-down-foot"]).toBe("1.125rem");
   });
 
+  it("keeps tabular figures off the down-since sentence", () => {
+    // In Schibsted Grotesk, tabular-nums also widens the comma, so
+    // "7:12 PM, 14 minutes" rendered as "7:12 PM , 14 minutes" on the TV.
+    const css = readFileSync(SHELL_CSS, "utf8");
+    const block = css.match(/\.down__since\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(block).not.toBe("");
+    expect(block).not.toMatch(/tabular-nums/);
+  });
+
   it("fetches nothing from the network and never animates", () => {
     const css = readFileSync(SHELL_CSS, "utf8");
     expect(css).not.toMatch(/https?:\/\//);

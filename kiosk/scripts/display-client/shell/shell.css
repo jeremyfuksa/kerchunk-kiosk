@@ -92,7 +92,6 @@ html, body {
   margin: 1.625rem 0 0;
   font-size: var(--kc-k-down-since);
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 .down__next {
   margin: 1.125rem 0 0;
