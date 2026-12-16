@@ -301,12 +301,28 @@ is not an edge case: the watchdog exists because a renderer ran out of memory
 after about 4 h and left "Aw, Snap!" on the wall.
 Killing or crashing Chromium itself is recovered by `Restart=always`.
 
-## Legacy: remote Pi deploy
+## Pi backend (headless, #372)
 
-`kiosk/scripts/deploy.sh` and the `.githooks/post-merge` auto-deploy hook are
-from the earlier remote-Pi era: they SSH to a Pi (`KERCHUNK_PI_HOST`, default
-`admin@192.168.1.54`), reset its clone to `origin/main`, build, install to
-`/opt/kerchunk-kiosk`, and restart the services. `scripts/setup-pi.sh` at the
-repo root is the matching Pi-era bench bootstrap. None of these are active on
-the appliance (`core.hooksPath` is unset), and no Pi target currently exists —
-they're kept for a possible future Pi-class install.
+The backend is moving to a Raspberry Pi 4 that draws no wall. Provision it
+from a clone of the repo on the Pi:
+
+```sh
+cd kiosk && ./scripts/setup-kiosk-pi.sh            # headless (default)
+cd kiosk && ./scripts/setup-kiosk-pi.sh --with-display   # also a local HDMI wall
+```
+
+Headless installs the radio and DSP build deps, `multimon-ng` (SAME) and
+`shairport-sync` (AirPlay, its own service disabled: the backend runs it), and
+only `kerchunk-kiosk.service`. No cage, chromium, cursor theme or display
+units. Re-running it headless on a Pi that had the wall disables
+`kerchunk-display`. Open `http://<pi>:8080/dashboard` from the TV's machine
+(see "Display-only client" above) and `/admin` from anywhere on the LAN.
+
+`kiosk/scripts/deploy.sh` deploys `origin/main` to the Pi over SSH
+(`KERCHUNK_PI_HOST`, default `admin@192.168.1.54`): it resets the Pi's clone,
+builds, installs to `/opt/kerchunk-kiosk` and restarts the backend. It restarts
+`kerchunk-display` only where that unit is enabled. Its `sudo` calls run
+without a terminal, so the SSH user needs sudo without a password prompt for
+them. The `.githooks/post-merge` auto-deploy hook calls it; it is not active on
+the MacBook (`core.hooksPath` is unset). `scripts/setup-pi.sh` at the repo
+root is the old Pi-era bench bootstrap.

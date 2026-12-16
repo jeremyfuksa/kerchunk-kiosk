@@ -1,15 +1,36 @@
 #!/usr/bin/env bash
 #
-# Provision THIS Raspberry Pi (Debian 13 / RPi OS, Pi 4) as a Kerchunk Kiosk.
+# Provision THIS Raspberry Pi (Debian 13 / RPi OS, Pi 4) as a Kerchunk backend.
+#
+# Headless by default (#375): the Pi runs the radios, the API, the web pages and
+# the scanner's audio (3.5 mm jack). It draws no wall: open /dashboard from any
+# browser on the LAN, or run the display-only client on the TV
+# (setup-display-client.sh). No compositor or browser is installed.
+#
+#   ./scripts/setup-kiosk-pi.sh                 # headless backend (default)
+#   ./scripts/setup-kiosk-pi.sh --with-display  # also drive a local HDMI wall
+#                                               # (cage + chromium, the old setup)
+#
 # Notes:
-#   - installs a SYSTEM Node at /usr/bin/node (NodeSource v20) so the systemd
+#   - installs a SYSTEM Node at /usr/bin/node (NodeSource, >=24) so the systemd
 #     service does not depend on a per-user mise/nvm install;
-#   - uses the `chromium` package;
-#   - seeds config pointing at the connected HDMI (ALSA card 1, vc4hdmi1).
+#   - installs shairport-sync for AirPlay but disables its own service: the
+#     backend runs it as a child that shares the scanner's sound card. AirPlay
+#     stays off until config.airplay.enabled is turned on.
 #
 # Run as a user with sudo, from the repo. Idempotent where practical.
 #
 set -euo pipefail
+
+WITH_DISPLAY=0
+for arg in "$@"; do
+  case "$arg" in
+    --with-display) WITH_DISPLAY=1 ;;
+    --headless) WITH_DISPLAY=0 ;;
+    -h|--help) sed -n '2,22p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    *) echo "[setup] unknown option: $arg (try --help)" >&2; exit 2 ;;
+  esac
+done
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # the kiosk/ dir
 INSTALL_DIR=/opt/kerchunk-kiosk
@@ -21,12 +42,23 @@ STATE_DIR=/var/lib/kerchunk-kiosk
 # `amixer -c <Headphones-card> sset PCM 65%` then `sudo alsactl store`.
 AUDIO_SINK="kerchunk"
 
-echo "[setup] Installing packages..."
+echo "[setup] Installing packages ($([ "$WITH_DISPLAY" -eq 1 ] && echo "with local display" || echo headless))..."
 sudo apt-get update
-# wlrctl: warps cage's compositor cursor into the corner (the display unit's
-# ExecStartPost) — cage 0.2.0 has no flag to hide the pointer.
-sudo apt-get install -y rtl-sdr alsa-utils cage chromium curl ca-certificates wlrctl \
+# multimon-ng: the weather helper's SAME decoder (#374).
+# shairport-sync: the AirPlay receiver, spawned by the backend (src/backend/airplay.ts).
+# curl: also shairport-sync's play/stop hooks back into the backend.
+sudo apt-get install -y rtl-sdr multimon-ng alsa-utils curl ca-certificates shairport-sync \
   cmake pkg-config libfftw3-dev nlohmann-json3-dev libasound2-dev librtlsdr-dev
+if [ "$WITH_DISPLAY" -eq 1 ]; then
+  # wlrctl: warps cage's compositor cursor into the corner (the display unit's
+  # ExecStartPost) — cage 0.2.0 has no flag to hide the pointer.
+  sudo apt-get install -y cage chromium wlrctl
+fi
+
+echo "[setup] Disabling shairport-sync's own service (the backend runs it on the shared card)..."
+# The package enables a system receiver. It would hold the exclusive sound card
+# against the scanner and announce a second "AirPlay" receiver beside ours.
+sudo systemctl disable --now shairport-sync.service 2>/dev/null || true
 
 echo "[setup] Ensuring a SYSTEM Node >=24 at /usr/bin/node (NodeSource)..."
 # The systemd unit runs ExecStart=/usr/bin/node, which must exist independent of
@@ -74,7 +106,11 @@ fi
 # No `input` group: it grants read of ALL /dev/input/* (keyboards/mice) — a
 # keyboard-sniffing risk for a service user. cage gets input via seatd/logind,
 # and the dashboard is output-only, so the kiosk does not need it.
-sudo usermod -aG audio,plugdev,video,render kerchunk
+# video/render are only for the local display (cage + chromium run as kerchunk).
+sudo usermod -aG audio,plugdev kerchunk
+if [ "$WITH_DISPLAY" -eq 1 ]; then
+  sudo usermod -aG video,render kerchunk
+fi
 
 echo "[setup] Building the app (using whatever node is on PATH for the build)..."
 # Now also compiles kerchunk-dsp (cmake, native/) — the packages above are its
@@ -115,30 +151,43 @@ echo "[setup] Disabling appliance-useless services (kiosk needs no Bluetooth / r
 sudo systemctl disable --now bluetooth.service 2>/dev/null || true
 sudo systemctl disable --now udisks2.service 2>/dev/null || true
 
-echo "[setup] Installing the blank cursor theme (best-effort) + corner-park script..."
-# The display unit sets XCURSOR_THEME=blank / XCURSOR_PATH=/usr/share/icons as a
-# best-effort hide. On cage 0.2.0 this did not actually hide the pointer, so the
-# active mitigation is park-cursor.sh (ExecStartPost) shoving the cursor into the
-# corner via wlrctl. -a preserves the theme's cursor-name symlinks.
-sudo rm -rf /usr/share/icons/blank
-sudo cp -a "$REPO_DIR/kiosk-assets/blank-cursor" /usr/share/icons/blank
-# park-cursor.sh lives under the /opt install at the path the cursor-park unit's
-# ExecStart expects (deploy.sh only syncs dist/node_modules, so install the
-# script here explicitly).
-sudo mkdir -p "$INSTALL_DIR/scripts"
-sudo cp "$REPO_DIR/scripts/park-cursor.sh" "$INSTALL_DIR/scripts/park-cursor.sh"
-sudo chmod +x "$INSTALL_DIR/scripts/park-cursor.sh"
-
-echo "[setup] Installing systemd units (Pi-hardened display: seatd, memory caps, no cursor)..."
+echo "[setup] Installing the backend unit..."
 sudo cp "$REPO_DIR/systemd/kerchunk-kiosk.service" /etc/systemd/system/kerchunk-kiosk.service
-sudo cp "$REPO_DIR/systemd/kerchunk-display-pi.service" /etc/systemd/system/kerchunk-display.service
-sudo cp "$REPO_DIR/systemd/kerchunk-cursor-park.service" /etc/systemd/system/kerchunk-cursor-park.service
+
+if [ "$WITH_DISPLAY" -eq 1 ]; then
+  echo "[setup] Installing the blank cursor theme (best-effort) + corner-park script..."
+  # The display unit sets XCURSOR_THEME=blank / XCURSOR_PATH=/usr/share/icons as a
+  # best-effort hide. On cage 0.2.0 this did not actually hide the pointer, so the
+  # active mitigation is park-cursor.sh (ExecStartPost) shoving the cursor into the
+  # corner via wlrctl. -a preserves the theme's cursor-name symlinks.
+  sudo rm -rf /usr/share/icons/blank
+  sudo cp -a "$REPO_DIR/kiosk-assets/blank-cursor" /usr/share/icons/blank
+  # park-cursor.sh lives under the /opt install at the path the cursor-park unit's
+  # ExecStart expects (deploy.sh only syncs dist/node_modules, so install the
+  # script here explicitly).
+  sudo mkdir -p "$INSTALL_DIR/scripts"
+  sudo cp "$REPO_DIR/scripts/park-cursor.sh" "$INSTALL_DIR/scripts/park-cursor.sh"
+  sudo chmod +x "$INSTALL_DIR/scripts/park-cursor.sh"
+
+  echo "[setup] Installing the display units (Pi-hardened: seatd, memory caps, no cursor)..."
+  sudo cp "$REPO_DIR/systemd/kerchunk-display-pi.service" /etc/systemd/system/kerchunk-display.service
+  sudo cp "$REPO_DIR/systemd/kerchunk-cursor-park.service" /etc/systemd/system/kerchunk-cursor-park.service
+fi
+
 sudo systemctl daemon-reload
 sudo systemctl enable --now kerchunk-kiosk.service
-# Enable the local display only if a screen is attached; safe to enable anyway.
-sudo systemctl enable --now kerchunk-display.service || true
-# Park the cursor off-screen after the display is up (oneshot; non-fatal).
-sudo systemctl enable --now kerchunk-cursor-park.service || true
+if [ "$WITH_DISPLAY" -eq 1 ]; then
+  # Enable the local display only if a screen is attached; safe to enable anyway.
+  sudo systemctl enable --now kerchunk-display.service || true
+  # Park the cursor off-screen after the display is up (oneshot; non-fatal).
+  sudo systemctl enable --now kerchunk-cursor-park.service || true
+else
+  # A Pi set up --with-display before: switch its wall off rather than leave
+  # chromium running beside a headless backend. The unit files stay; re-run
+  # with --with-display to bring it back.
+  sudo systemctl disable --now kerchunk-display.service kerchunk-cursor-park.service 2>/dev/null || true
+fi
 
-echo "[setup] Done. Admin: http://$(hostname -I | awk '{print $1}'):8080/admin"
+ip="$(hostname -I | awk '{print $1}')"
+echo "[setup] Done. Admin: http://$ip:8080/admin   Wall: http://$ip:8080/dashboard"
 echo "[setup] If the dongle was plugged in before blacklisting, reboot once."

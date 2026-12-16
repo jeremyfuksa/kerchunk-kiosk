@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
 #
-# LEGACY (remote-Pi era) — not the live deploy path. The appliance deploys
-# on-machine: see docs/DEPLOY.md and CLAUDE.md. Kept for a possible future
-# Pi-class install.
-#
-# Deploy the current origin/main to the Kerchunk Kiosk Pi.
+# Deploy the current origin/main to a Kerchunk Pi backend (#372). The MacBook
+# appliance deploys on-machine instead: see docs/DEPLOY.md and CLAUDE.md.
 #
 # Run from the dev Mac (same LAN as the Pi). SSHes in, resets the Pi's repo
 # clone to origin/main, builds, installs to /opt/kerchunk-kiosk, and restarts
@@ -53,19 +50,27 @@ sudo rsync -a --delete node_modules/ "$INSTALL_DIR/node_modules/"
 sudo cp package.json "$INSTALL_DIR/package.json"
 sudo chown -R kerchunk:kerchunk "$INSTALL_DIR"
 
-echo "[deploy] restarting services..."
-sudo systemctl restart kerchunk-kiosk.service kerchunk-display.service
+# A headless Pi (the default from setup-kiosk-pi.sh) has no kerchunk-display
+# unit, or has it disabled. Restart and check the wall only where it is enabled:
+# restarting a missing unit fails, and set -e would report the deploy as broken.
+units=(kerchunk-kiosk.service)
+if systemctl is-enabled --quiet kerchunk-display.service 2>/dev/null; then
+  units+=(kerchunk-display.service)
+fi
+
+echo "[deploy] restarting ${units[*]}..."
+sudo systemctl restart "${units[@]}"
 
 deployed="$(git -C "$PI_REPO" rev-parse --short HEAD)"
 echo "[deploy] deployed commit: $deployed"
-echo "[deploy] kerchunk-kiosk:   $(systemctl is-active kerchunk-kiosk.service)"
-echo "[deploy] kerchunk-display: $(systemctl is-active kerchunk-display.service)"
 
 # Fail loudly if a service did not come back up, so a broken deploy is not
 # reported as success (the remote non-zero exit propagates through ssh).
 ok=0
-systemctl is-active --quiet kerchunk-kiosk.service || { echo "[deploy] ERROR: kerchunk-kiosk.service is not active" >&2; ok=1; }
-systemctl is-active --quiet kerchunk-display.service || { echo "[deploy] ERROR: kerchunk-display.service is not active" >&2; ok=1; }
+for u in "${units[@]}"; do
+  echo "[deploy] ${u%.service}: $(systemctl is-active "$u")"
+  systemctl is-active --quiet "$u" || { echo "[deploy] ERROR: $u is not active" >&2; ok=1; }
+done
 exit "$ok"
 REMOTE
 
