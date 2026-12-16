@@ -89,6 +89,24 @@ describe("audio", () => {
     expect(run).toHaveBeenLastCalledWith("amixer", ["-c", "PCH", "sset", "Headphone", "mute"]);
   });
 
+  it("auto control: PCM on a card with no jack sense and no Master (the Pi 4 headphone card, #376)", async () => {
+    // bcm2835 Headphones: one simple control, PCM. amixer exits 1 for the rest.
+    const pi = vi.fn(async (_c: string, args: string[]) =>
+      args.includes("cget") || (args.includes("sget") && !args.includes("PCM"))
+        ? { stdout: "", stderr: "amixer: Unable to find simple control", code: 1 }
+        : { stdout: "", stderr: "", code: 0 });
+    expect(await resolveControl("auto", "Headphones", pi)).toBe("PCM");
+    await setVolume(70, { run: pi, card: "Headphones" });
+    expect(pi).toHaveBeenLastCalledWith("amixer", ["-c", "Headphones", "--", "sset", "PCM", "-13.50dB"]);
+    await setMuted(false, { run: pi, card: "Headphones" });
+    expect(pi).toHaveBeenLastCalledWith("amixer", ["-c", "Headphones", "sset", "PCM", "unmute"]);
+    // PCM gets no output routing: no Speaker/Master ssets on this card.
+    expect(pi.mock.calls.filter(([, a]) => (a as string[]).includes("sset") && !(a as string[]).includes("PCM"))).toEqual([]);
+    // No usable control at all: still Master, and the sset fails quietly as before.
+    const none = vi.fn(async () => ({ stdout: "", stderr: "", code: 1 }));
+    expect(await resolveControl(undefined, 3, none)).toBe("Master");
+  });
+
   it("driving Headphone pins Master (the codec's vmaster) at 0 dB unmuted so the two never stack", async () => {
     // CS4208: the HP DAC gain is Headphone + Master. Master left at -27 dB from
     // the auto->Master era plus Headphone at -26 dB = -53 dB = silence (2026-09-27).

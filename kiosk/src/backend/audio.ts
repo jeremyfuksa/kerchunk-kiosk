@@ -41,8 +41,12 @@ function uiToDb(ui: number, boostDb = 0): string {
 // appliance's CS4208 the audio leaves the headphone jack, which Master does NOT
 // govern — mute/volume on Master did nothing (operator: "mute does not work",
 // 2026-09-26). Jack plugged -> "Headphone"; otherwise (or on a card with no
-// jack-sense control, e.g. a Pi) -> "Master".
+// jack-sense control) -> "Master". A card with no Master either (the Pi 4's
+// bcm2835 Headphones card has a single control, PCM: -102.39..+4 dB, so the
+// -45..0 dB fader fits) -> "PCM" (#376). Without this every volume and mute
+// call on the Pi failed quietly against a Master that doesn't exist.
 export const AUTO_CONTROL = "auto";
+const FALLBACK_CONTROLS = ["Master", "PCM"];
 // Jack-sense controls sit on the CARD interface (numid=23,iface=CARD on the
 // CS4208): without iface=CARD, cget finds nothing and "auto" silently pinned
 // Master — mute/volume never reached the jack (2026-09-27).
@@ -54,6 +58,12 @@ export async function resolveControl(control: string | undefined, card: number |
     const r = await run("amixer", ["-c", String(card), "cget", JACK_CONTROL]);
     if (r.code === 0 && /:\s*values=on\b/.test(r.stdout)) return "Headphone";
   } catch { /* no jack sense: fall through */ }
+  for (const name of FALLBACK_CONTROLS) {
+    try {
+      const r = await run("amixer", ["-c", String(card), "sget", name]);
+      if (r.code === 0) return name;
+    } catch { /* try the next */ }
+  }
   return "Master";
 }
 
