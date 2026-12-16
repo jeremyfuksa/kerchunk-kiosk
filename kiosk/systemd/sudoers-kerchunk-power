@@ -1,0 +1,8 @@
+# kiosk/systemd/sudoers-kerchunk-power -> /etc/sudoers.d/kerchunk-power (0440)
+#
+# The admin's Restart and Shut down buttons (#378): the backend runs
+# `sudo -n /usr/bin/systemctl reboot|poweroff` as the kerchunk service user.
+# Naming the arguments limits sudo to exactly these two commands: no other
+# systemctl verb, no other argument, and nothing else as root. Keep the path
+# in step with SYSTEMCTL in src/backend/power.ts.
+kerchunk ALL=(root) NOPASSWD: /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff

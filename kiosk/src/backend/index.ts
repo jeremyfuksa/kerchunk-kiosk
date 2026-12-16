@@ -1,6 +1,7 @@
 import { WebSocketServer } from "ws";
-import { spawn, execFile } from "node:child_process";
+import { execFile } from "node:child_process";
 import { join } from "node:path";
+import { powerAction as runPowerAction } from "./power.js";
 import { fileURLToPath } from "node:url";
 import { createServer, isSharedActivity } from "./server.js";
 import { ModeStore } from "./modeStore.js";
@@ -377,18 +378,16 @@ const { server, getConfig, bootScanConfig } = createServer({
     void Promise.all([engine.stop(), weatherEngine?.stop() ?? Promise.resolve()])
       .finally(() => process.exit(1));
   },
-  // Whole-machine power. Stop the helpers first so the SDRs and the exclusive
-  // ALSA sink are released cleanly, then hand off to systemd and detach — the
-  // spawned systemctl must outlive this process, which the halt itself kills.
+  // Whole-machine power (power.ts). Stop the helpers first so the SDRs and the
+  // exclusive ALSA sink are released cleanly, then ask systemd. systemctl only
+  // queues the job and returns, so it needs no detaching to survive the halt.
+  // A refused command exits non-zero, so systemd (Restart=on-failure) restarts
+  // the backend and the radio comes back, the same path as restartBackend (#378).
   powerAction: (action) => {
-    void Promise.all([engine.stop(), weatherEngine?.stop() ?? Promise.resolve()])
-      .finally(() => {
-        const child = spawn("sudo", ["-n", "systemctl", action], {
-          detached: true, stdio: "ignore",
-        });
-        child.on("error", (e) => console.error(`[power] ${action} failed: ${e.message}`));
-        child.unref();
-      });
+    void runPowerAction(action, {
+      stopEngines: () => Promise.all([engine.stop(), weatherEngine?.stop() ?? Promise.resolve()]),
+      recover: () => process.exit(1),
+    });
   },
 });
 
