@@ -2,16 +2,13 @@
 # HDMI out, showing a backend that runs on ANOTHER machine (kiosk.local).
 # Adapted from kerchunk-display-ubuntu.service; differences:
 #   - no After=/Wants=kerchunk-kiosk.service — there is no local backend;
-#   - wait-for-url.sh runs as ExecStartPre, so cage + Chromium start only once
-#     the backend answers: a backend that is down, booting, or not yet
-#     resolvable over mDNS leaves the screen waiting instead of stuck on a
-#     "can't reach this page" error. It must stay OUTSIDE cage: run as cage's
-#     child it made every stop hang 90 s (cage waits on its child after
-#     SIGTERM; the script is no Wayland client, so never noticed). As a
-#     pre-start step it is in the unit's cgroup and dies on stop at once;
-#   - the URL is a knob: KIOSK_URL in /etc/default/kerchunk-display
-#     (EnvironmentFile, optional; the Environment= line below is the default).
-#     Change it, then `sudo systemctl restart kerchunk-display`;
+#   - Chromium opens the local shell (kerchunk-display-shell.service,
+#     http://127.0.0.1:${KIOSK_SHELL_PORT}/), which frames the dashboard and
+#     shows "No link to kiosk" while the backend doesn't answer — so a Pi
+#     that is down, booting, or not yet resolvable over mDNS gets a screen
+#     that says so instead of a frozen wall or an error page;
+#   - the URL and timings are knobs in /etc/default/kerchunk-display
+#     (EnvironmentFile, optional; defaults live in the shell unit);
 #   - runtime scripts live in /usr/local/lib/kerchunk-display/, never in a
 #     repo checkout — the client keeps working with no clone on the machine.
 #
@@ -24,7 +21,8 @@
 
 [Unit]
 Description=Kerchunk display client (cage + Chromium, remote backend)
-After=network-online.target systemd-user-sessions.service
+After=network-online.target systemd-user-sessions.service kerchunk-display-shell.service
+Requires=kerchunk-display-shell.service
 Wants=network-online.target
 Wants=kerchunk-cursor-park.service
 Conflicts=getty@tty1.service
@@ -43,11 +41,9 @@ StandardError=journal
 Environment=XDG_RUNTIME_DIR=/run/user/1000
 Environment=XDG_SEAT=seat0
 Environment=HOME=/home/kiosk
-Environment=KIOSK_URL=http://kiosk.local:8080/dashboard
+Environment=KIOSK_SHELL_PORT=8090
 EnvironmentFile=-/etc/default/kerchunk-display
-TimeoutStartSec=infinity
-ExecStartPre=/usr/local/lib/kerchunk-display/wait-for-url.sh ${KIOSK_URL}
-ExecStart=/usr/bin/cage -- /snap/bin/chromium --kiosk --noerrdialogs --disable-infobars --ozone-platform=wayland --password-store=basic --no-first-run --disable-session-crashed-bubble --disable-features=Translate --app=${KIOSK_URL}
+ExecStart=/usr/bin/cage -- /snap/bin/chromium --kiosk --noerrdialogs --disable-infobars --ozone-platform=wayland --password-store=basic --no-first-run --disable-session-crashed-bubble --disable-features=Translate --app=http://127.0.0.1:${KIOSK_SHELL_PORT}/
 Restart=always
 RestartSec=3
 

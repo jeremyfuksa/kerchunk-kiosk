@@ -159,5 +159,33 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(code, 404)
 
 
+class NotifyTests(unittest.TestCase):
+    def test_sd_notify_sends_to_socket(self):
+        import socket
+        path = os.path.join(tempfile.mkdtemp(), "notify")
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        sock.bind(path)
+        sock.settimeout(2)
+        old = os.environ.get("NOTIFY_SOCKET")
+        os.environ["NOTIFY_SOCKET"] = path
+        try:
+            ss.sd_notify("READY=1")
+            self.assertEqual(sock.recv(64), b"READY=1")
+        finally:
+            sock.close()
+            if old is None:
+                os.environ.pop("NOTIFY_SOCKET", None)
+            else:
+                os.environ["NOTIFY_SOCKET"] = old
+
+    def test_sd_notify_without_socket_is_a_no_op(self):
+        old = os.environ.pop("NOTIFY_SOCKET", None)
+        try:
+            ss.sd_notify("READY=1")  # must not raise outside systemd
+        finally:
+            if old is not None:
+                os.environ["NOTIFY_SOCKET"] = old
+
+
 if __name__ == "__main__":
     unittest.main()

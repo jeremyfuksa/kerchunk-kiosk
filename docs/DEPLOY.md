@@ -228,15 +228,29 @@ sudo bash kiosk/scripts/setup-display-client.sh
 sudo reboot   # first install: the desktop login screen still holds the display
 ```
 
-Re-running setup later only needs `sudo systemctl restart kerchunk-display`.
+Re-running setup later only needs `sudo systemctl restart kerchunk-display-shell`
+(the display restarts with it).
 
-It installs cage + snap Chromium as `kerchunk-display.service`, with the runtime
-scripts in `/usr/local/lib/kerchunk-display/` (the clone can be deleted
-afterwards). Chromium starts only once the backend answers (2xx/3xx); until then
-`journalctl -t wait-for-url.sh` logs `[wait-for-url] waiting for <url>`
-and the screen stays dark. Chromium's own output is under `journalctl -t cage`.
-(Use `-t`, not `-u kerchunk-display`: `PAMName=login` files the unit's
-processes under a logind session scope.)
+It installs two units, with the runtime files in `/usr/local/lib/kerchunk-display/`
+(the clone can be deleted afterwards):
+
+- `kerchunk-display-shell.service`: a small Python server on `127.0.0.1` only
+  (`shell_server.py`). It probes `KIOSK_URL` (only 2xx/3xx counts as an
+  answer, redirects are not followed) and serves the shell page plus `/status`.
+- `kerchunk-display.service`: cage + snap Chromium, opening the shell at
+  `http://127.0.0.1:8090/`. The shell shows the dashboard in a full-screen
+  frame while the Pi answers. After `KIOSK_DOWN_AFTER` seconds without an
+  answer it covers the wall with **No link to kiosk**: when it was last up,
+  how long ago, and what to check. From boot it says **No link to kiosk yet**
+  until the Pi has answered once. When the Pi answers again the dashboard
+  loads fresh by itself. "Down since" lives in the shell server, so it
+  survives a Chromium restart; a reboot resets it.
+
+Logs: `journalctl -u kerchunk-display-shell` shows each change between
+answering and not answering. Chromium's output is under `journalctl -t cage`.
+(Use `-t`, not `-u kerchunk-display`: `PAMName=login` files the display's
+processes under a logind session scope.) `curl -s 127.0.0.1:8090/status` shows
+what the screen is working from.
 
 A stale Chromium profile lock from a different hostname (e.g. after renaming
 the machine) makes Chromium exit at once and the unit crash-loop with status
@@ -244,12 +258,21 @@ the machine) makes Chromium exit at once and the unit crash-loop with status
 Chromium process ... on another computer". With no Chromium running, delete
 `~/snap/chromium/common/chromium/Singleton{Lock,Cookie,Socket}`.
 
-**Knobs:** `/etc/default/kerchunk-display`
-- `KIOSK_URL` — the page shown (default `http://kiosk.local:8080/dashboard`)
-- `KIOSK_WAIT_INTERVAL` — seconds between readiness probes (default 2)
+**Knobs:** `/etc/default/kerchunk-display` (defaults are in the units)
+- `KIOSK_URL`: the page shown and watched (default `http://kiosk.local:8080/dashboard`)
+- `KIOSK_PROBE_INTERVAL`: seconds between probes (default 5)
+- `KIOSK_DOWN_AFTER`: seconds without an answer before the screen shows (default 15)
+- `KIOSK_SHELL_PORT`: the loopback port for the shell page (default 8090)
 
-Edit, then `sudo systemctl restart kerchunk-display`. The setup script never
-overwrites an existing knob file.
+Edit, then `sudo systemctl restart kerchunk-display-shell`. The setup script
+never overwrites an existing knob file. It removes only the obsolete
+`KIOSK_WAIT_INTERVAL=` line, along with the old `wait-for-url.sh` gate that
+the shell replaced.
+
+The page's look: `kiosk/scripts/display-client/shell/` (wall tokens copied
+into `shell.css`, held equal to `tokens.css` by `test/displayShell.tokens.test.ts`;
+Schibsted Grotesk vendored under `fonts/`, OFL). Spec:
+`docs/superpowers/specs/2026-12-15-link-down-screen-design.md`.
 
 Known gap: `WallWatchdog` restarts only a *local* `kerchunk-display`, so a page
 that crashes while Chromium stays up is not recovered on a client (#379). This

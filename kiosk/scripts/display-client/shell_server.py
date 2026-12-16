@@ -20,6 +20,7 @@ import http.server
 import json
 import os
 import posixpath
+import socket
 import sys
 import threading
 import time
@@ -127,6 +128,19 @@ def make_server(port: int, shell_dir: str, state: LinkState, config: dict) -> ht
     return http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
 
 
+def sd_notify(message: str) -> None:
+    """Tell systemd (Type=notify) we're ready, so the display unit's After=
+    really waits for the port to be bound. A no-op outside systemd."""
+    addr = os.environ.get("NOTIFY_SOCKET")
+    if not addr:
+        return
+    if addr.startswith("@"):
+        addr = "\0" + addr[1:]
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+        s.connect(addr)
+        s.sendall(message.encode())
+
+
 def _env_num(name: str, default, cast):
     raw = os.environ.get(name)
     if raw is None or raw == "":
@@ -164,6 +178,7 @@ def main() -> None:
     threading.Thread(target=loop, daemon=True).start()
     srv = make_server(port, shell_dir, state,
                       {"downAfterS": down_after, "probeIntervalS": interval, "kioskUrl": url})
+    sd_notify("READY=1")
     print(f"[shell] serving {shell_dir} on 127.0.0.1:{port}, probing {url} every {interval}s", flush=True)
     srv.serve_forever()
 

@@ -3,11 +3,14 @@
 # for a Kerchunk backend running on another machine (part of #379).
 #
 # Installs (idempotent; safe to re-run):
-#   - /usr/local/lib/kerchunk-display/{wait-for-url.sh,park-cursor.sh}
+#   - /usr/local/lib/kerchunk-display/{shell_server.py,shell/,park-cursor.sh}
+#   - /etc/systemd/system/kerchunk-display-shell.service (link probe + link-down page)
 #   - /etc/systemd/system/kerchunk-display.service       (kerchunk-display-client.service)
 #   - /etc/systemd/system/kerchunk-cursor-park.service   (kerchunk-cursor-park-client.service)
-#   - /etc/default/kerchunk-display — the knob file (KIOSK_URL, KIOSK_WAIT_INTERVAL),
-#     written only if absent so a tuned value is never clobbered
+#   - /etc/default/kerchunk-display — the knob file (KIOSK_URL, KIOSK_PROBE_INTERVAL,
+#     KIOSK_DOWN_AFTER, KIOSK_SHELL_PORT), written only if absent so a tuned
+#     value is never clobbered
+#   - removes the old readiness gate (wait-for-url.sh, KIOSK_WAIT_INTERVAL=)
 #   - lid ignored + sleep masked, internal panel off (video=eDP-1:d), display
 #     manager disabled — same appliance posture as setup-kiosk-ubuntu.sh
 #
@@ -27,18 +30,25 @@ if [ "$(id -u kiosk 2>/dev/null || true)" != 1000 ]; then
   exit 1
 fi
 
-echo "[display-client] Packages (cage, wlrctl, curl, snap chromium)..."
-sudo apt-get install -y cage wlrctl curl >/dev/null
+echo "[display-client] Packages (cage, wlrctl, curl, python3, snap chromium)..."
+sudo apt-get install -y cage wlrctl curl python3 >/dev/null
 snap list chromium >/dev/null 2>&1 || sudo snap install chromium
 
 echo "[display-client] Runtime scripts -> $LIB"
 sudo install -d -m 0755 "$LIB"
-sudo install -m 0755 "$KIOSK_DIR/scripts/display-client/wait-for-url.sh" "$LIB/wait-for-url.sh"
+sudo install -m 0644 "$KIOSK_DIR/scripts/display-client/shell_server.py" "$LIB/shell_server.py"
+# Replace the page wholesale so a file dropped from the repo doesn't linger.
+sudo rm -rf "$LIB/shell"
+sudo cp -r "$KIOSK_DIR/scripts/display-client/shell" "$LIB/shell"
+sudo chmod -R u=rwX,go=rX "$LIB/shell"
+# The readiness gate this replaced (the shell now shows the waiting state).
+sudo rm -f "$LIB/wait-for-url.sh"
 sudo install -m 0755 "$KIOSK_DIR/scripts/park-cursor.sh" "$LIB/park-cursor.sh"
 
 echo "[display-client] Knob file /etc/default/kerchunk-display"
 if [ -e /etc/default/kerchunk-display ]; then
-  echo "[display-client]   exists, leaving it alone"
+  echo "[display-client]   exists, leaving it alone (dropping only the obsolete KIOSK_WAIT_INTERVAL=)"
+  sudo sed -i '/^KIOSK_WAIT_INTERVAL=/d' /etc/default/kerchunk-display
 else
   sudo install -m 0644 "$KIOSK_DIR/scripts/display-client/kerchunk-display.default" /etc/default/kerchunk-display
 fi
@@ -87,10 +97,11 @@ if [ -f "$KIOSK_HOME/.local/share/keyrings/login.keyring" ]; then
 fi
 
 echo "[display-client] Units..."
+sudo install -m 0644 "$KIOSK_DIR/systemd/kerchunk-display-shell.service" /etc/systemd/system/kerchunk-display-shell.service
 sudo install -m 0644 "$KIOSK_DIR/systemd/kerchunk-display-client.service" /etc/systemd/system/kerchunk-display.service
 sudo install -m 0644 "$KIOSK_DIR/systemd/kerchunk-cursor-park-client.service" /etc/systemd/system/kerchunk-cursor-park.service
 sudo systemctl daemon-reload
-sudo systemctl enable kerchunk-display.service kerchunk-cursor-park.service
+sudo systemctl enable kerchunk-display-shell.service kerchunk-display.service kerchunk-cursor-park.service
 
-echo "[display-client] Done. First install: reboot. Re-run: sudo systemctl restart kerchunk-display."
-echo "[display-client] Page shown: edit KIOSK_URL in /etc/default/kerchunk-display."
+echo "[display-client] Done. First install: reboot. Re-run: sudo systemctl restart kerchunk-display-shell (the display follows)."
+echo "[display-client] Page shown and timings: edit /etc/default/kerchunk-display."

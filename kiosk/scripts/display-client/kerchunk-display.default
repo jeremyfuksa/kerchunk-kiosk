@@ -1,9 +1,17 @@
 # /etc/default/kerchunk-display — knobs for the display-only client
-# (kerchunk-display.service). After editing:
-#   sudo systemctl restart kerchunk-display
+# (kerchunk-display-shell.service and kerchunk-display.service). Defaults are
+# built into the units; uncomment to change one. After editing:
+#   sudo systemctl restart kerchunk-display-shell
+# (the display restarts with it).
 #
-# The page to show. Default (built into the unit): the backend on kiosk.local.
+# The page to show, and the address the link-down screen watches.
 #KIOSK_URL=http://kiosk.local:8080/dashboard
 
-# Seconds between readiness probes while the backend is unreachable.
-KIOSK_WAIT_INTERVAL=2
+# Seconds between probes of KIOSK_URL.
+#KIOSK_PROBE_INTERVAL=5
+
+# Seconds without an answer before "No link to kiosk" covers the wall.
+#KIOSK_DOWN_AFTER=15
+
+# Loopback port the shell page is served on (both units read it).
+#KIOSK_SHELL_PORT=8090
