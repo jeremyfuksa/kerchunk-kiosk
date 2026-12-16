@@ -18,15 +18,14 @@ zod-validated config, systemd. **No frontend framework — vanilla TS
 only.** Icons are `lucide-static` only, never hand-rolled SVG (operator
 mandate).
 
-**Two machines until the cut-over (#380).** The Pi is the backend. Until #380
-lands, the old appliance (a lid-closed Ubuntu 26.04 MacBook Pro, `/home/kiosk`,
-which runs the backend *and* draws the wall) is still the live radio. Check
-which one you are on (`hostname`, `uname -m`) before deploying or restarting
-anything. On the Pi the repo clone is `~/kerchunk-kiosk`, the deployed app is
-`/opt/kerchunk-kiosk` and runs as the `kerchunk` user, and state is in
-`/var/lib/kerchunk-kiosk`. Either machine is a live radio the operator listens
-to. Restart whatever a change needs to prove it; a restart only interrupts
-audio for a moment.
+**Two machines.** The Pi (`kiosk`, on the tailnet too) is the backend and the
+live radio the operator listens to. On it the repo clone is `~/kerchunk-kiosk`,
+the deployed app is `/opt/kerchunk-kiosk` and runs as the `kerchunk` user, and
+state is in `/var/lib/kerchunk-kiosk`. The old appliance, a 2014 MacBook Pro on
+Ubuntu (`kiosk-old.local`, user `kiosk`), now only draws the wall on the TV as
+a display-only client; its backend was removed in the move (#380). Restart
+whatever a change needs to prove it; a backend restart only interrupts audio
+for a moment.
 
 ## The API has an external consumer
 
@@ -105,15 +104,13 @@ running helper is safe.
 **The Pi:** `kiosk/scripts/deploy.sh` from the dev machine (or run on the Pi
 itself with `KERCHUNK_PI_HOST` pointing at it). It resets the Pi's clone to
 `origin/main`, builds, installs to `/opt/kerchunk-kiosk` and restarts
-`kerchunk-kiosk`. It needs passwordless `sudo` for the SSH user; the Pi's
-`admin` user may not have it, so ask the operator to run it if `sudo`
-prompts. There is one service, `kerchunk-kiosk`; no wall runs on the Pi.
+`kerchunk-kiosk`. It needs passwordless `sudo` for the SSH user, which the
+Pi's `admin` user has. There is one service, `kerchunk-kiosk`; no wall runs on the Pi.
 
-**The MacBook (until #380):**
-`git pull && (cd kiosk && npm run build) && sudo systemctl restart kerchunk-kiosk`
-(`sudo` is passwordless there). Frontend-only changes don't need a restart
-(below); a backend restart briefly interrupts audio and replays the warm-up
-overlay on the wall.
+**The wall client (kiosk-old):** `setup-display-client.sh` installs the shell
+into `/usr/local/lib/kerchunk-display/`; it doesn't run the backend. A
+frontend-only change needs no backend restart (below); a backend restart
+briefly interrupts audio and replays the warm-up overlay on the wall.
 
 - **Frontend-only change:** `npm run build` (or at least `build:frontend` +
   `npm run typecheck` — vite/esbuild does no type checking, and a type error
@@ -125,13 +122,11 @@ overlay on the wall.
   `curl -X POST localhost:8080/api/kiosk/reload` to refresh the wall page. A
   reload POST right after a backend restart can race the WS reconnect — wait
   a beat or re-send.
-- **Services.** `kerchunk-kiosk` is the backend, on both machines. The
-  MacBook also runs `kerchunk-display` (the chromium wall) and
-  `kerchunk-timelapse` (a 30 s wall capture, nightly mp4 into `~/timelapse/`;
-  docs/DEPLOY.md). On the wall client, `kerchunk-display-shell` serves the
-  link-down screen and `kerchunk-display` runs chromium. If the wall page
-  wedges or goes stale (it can after repeated restarts or a thermal spike),
-  restart `kerchunk-display` on whichever machine draws it. Don't bounce the
+- **Services.** On the Pi, `kerchunk-kiosk` is the backend. On the wall client
+  (kiosk-old), `kerchunk-display-shell` serves the link-down screen and
+  reloads a dashboard whose heartbeat stops, and `kerchunk-display` runs
+  chromium. If the wall page wedges or goes stale, restart `kerchunk-display`
+  on kiosk-old. Don't bounce the
   backend for a frozen page. `POST /api/kiosk/reload` reaches every open
   dashboard, local or remote.
 - **Hand-editing `config.json`:** stop `kerchunk-kiosk` first, or the running
@@ -238,8 +233,8 @@ do not "simplify" them away:
 - **Anything visual:** headless chromium verification is a dead end on this
   box (snap confinement blocks CDP; `--virtual-time-budget` stalls `fetch`).
   Instead screenshot the **live** wall on the machine that draws it: the
-  MacBook until #380, then the wall client on the TV (both run cage as the
-  uid-1000 `kiosk` user, so over SSH the same command works):
+  wall client on the TV, `kiosk-old.local`, where cage runs as the uid-1000
+  `kiosk` user, so over SSH:
   `XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 grim /tmp/claude-1000/kiosk.png`
   then Read the PNG (copy it back with `scp` from the client). The headless
   Pi has no screen to capture. After a new build, reload the wall
@@ -394,8 +389,8 @@ even with green checks.
      rejected and why.
 
   Don't mix the two in one PR. If something sounds or looks wrong, it has to be
-  clear which change did it. Until the cut-over (#380), the MacBook running
-  everything is still the live radio; this file describes both.
+  clear which change did it. The move is done (#380): the Pi is the live
+  radio.
 - **The look of home is the operator's to pick**, on the TV, from prototypes
   that replay real recorded days (#388). Never choose it for them, and never
   judge one on invented data.
@@ -413,4 +408,4 @@ even with green checks.
 
 - Env vars: `PORT` (8080), `KERCHUNK_CONFIG`, `KERCHUNK_STATIC`,
   `KERCHUNK_ENGINE=wideband|native|rtlfm|fake`, `USE_FAKE_ENGINE`.
-- Deploy details (the Pi, the MacBook until #380, and the wall client): [`docs/DEPLOY.md`](docs/DEPLOY.md).
+- Deploy details (the Pi, the wall client, and the retired all-in-one appliance): [`docs/DEPLOY.md`](docs/DEPLOY.md).

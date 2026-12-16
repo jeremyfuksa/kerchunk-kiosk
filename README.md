@@ -6,9 +6,9 @@ simultaneously** — no scan latency, no missed bursts inside a band group. The
 Pi plays the scanner through its own headphone jack and serves the dashboard;
 the wall is a full-screen browser on whatever machine drives the TV.
 
-> **Moving (#372).** Until the cut-over (#380), the live appliance is still a
-> lid-closed 2014 MacBook Pro on Ubuntu that runs everything, wall included.
-> Its setup is under [Before the move](#before-the-move-the-macbook-appliance).
+> **Moved (#372).** The backend moved from a lid-closed 2014 MacBook Pro to
+> the Pi on 2026-12-16. The MacBook (`kiosk-old`) now only draws the wall on
+> the TV. See [The old all-in-one appliance](#the-old-all-in-one-appliance).
 
 **v1.0 (MVP)** — live on hardware, operator-verified end to end.
 
@@ -73,14 +73,12 @@ LAN; the dashboard at `http://<pi>:8080/dashboard`.
 **Deploying changes:** `kiosk/scripts/deploy.sh` from the dev machine (SSH to
 the Pi, build, install, restart). Details in [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
-### Before the move: the MacBook appliance
+### The old all-in-one appliance
 
-On a fresh Ubuntu install, `sudo bash kiosk/scripts/setup-kiosk-ubuntu.sh &&
-sudo reboot` sets up the old all-in-one appliance: the backend plus the wall
-(cage + snap Chromium on tty1, lid ignored, sleep masked, internal panel off).
-Deploy on it with `git pull && (cd kiosk && npm run build) && sudo systemctl
-restart kerchunk-kiosk`. It stays installed but disabled for a week after the
-cut-over, as the way back, then retires.
+Retired 2026-12-16. `kiosk/scripts/setup-kiosk-ubuntu.sh` still sets up an
+Ubuntu laptop that runs the backend and draws the wall itself (cage + snap
+Chromium on tty1, lid ignored, sleep masked, internal panel off), but nothing
+runs it now. Its last state is archived on the Pi.
 
 ## Layout
 

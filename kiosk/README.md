@@ -43,8 +43,7 @@ The Pi backend is set up once with `./scripts/setup-kiosk-pi.sh` (headless by
 default; see the [root README](../README.md)). After that,
 `./scripts/deploy.sh` from the dev machine deploys `origin/main` to it over
 SSH. See [../docs/DEPLOY.md](../docs/DEPLOY.md) for the frontend-only reload
-path, the restart-cost caveats, and the MacBook appliance that runs until the
-cut-over (#380).
+path, the restart-cost caveats, and the wall client on the TV.
 
 ## Squelch tuning
 
