@@ -3,16 +3,21 @@
 # Deploy the current origin/main to a Kerchunk Pi backend (#372). The MacBook
 # appliance deploys on-machine instead: see docs/DEPLOY.md and CLAUDE.md.
 #
-# Run from the dev Mac (same LAN as the Pi). SSHes in, resets the Pi's repo
-# clone to origin/main, builds, installs to /opt/kerchunk-kiosk, and restarts
-# the systemd units. Idempotent: it hard-resets the Pi clone every run.
+# Run from the dev Mac (same LAN as the Pi) or on the Pi itself. SSHes in,
+# resets the Pi's repo clone to origin/main, builds, installs to
+# /opt/kerchunk-kiosk, and restarts the systemd units. Idempotent: it
+# hard-resets the Pi clone every run.
 #
-# Override the target with KERCHUNK_PI_HOST (default admin@192.168.1.54), e.g.
-#   KERCHUNK_PI_HOST=admin@kerchunk-kiosk.local ./kiosk/scripts/deploy.sh
+# Target: KERCHUNK_PI_HOST. Default admin@kiosk.local (mDNS, so a DHCP address
+# change doesn't break it), or admin@localhost when run on the Pi (hostname
+# `kiosk`). The Pi's own key may log in only from localhost, so on the Pi
+# kiosk.local would be refused. Override, e.g.
+#   KERCHUNK_PI_HOST=admin@192.168.1.128 ./kiosk/scripts/deploy.sh
 #
 set -euo pipefail
 
-PI_HOST="${KERCHUNK_PI_HOST:-admin@192.168.1.54}"
+if [ "$(hostname -s)" = kiosk ]; then default_host=admin@localhost; else default_host=admin@kiosk.local; fi
+PI_HOST="${KERCHUNK_PI_HOST:-$default_host}"
 PI_REPO="${KERCHUNK_PI_REPO:-/home/admin/kerchunk-kiosk}"
 INSTALL_DIR=/opt/kerchunk-kiosk
 

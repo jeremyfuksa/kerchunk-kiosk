@@ -48,8 +48,10 @@ had the wall disables `kerchunk-display`. It also:
   14 h. Its log: `journalctl -u kerchunk-net-watchdog`. Ethernet avoids the
   problem entirely.
 
-**Deploy** from the dev machine with `kiosk/scripts/deploy.sh`. It SSHes to
-`KERCHUNK_PI_HOST` (default `admin@192.168.1.54`), resets the Pi's clone
+**Deploy** with `kiosk/scripts/deploy.sh`, from the dev machine or on the Pi
+itself. It SSHes to `KERCHUNK_PI_HOST` (default `admin@kiosk.local`, or
+`admin@localhost` when run on the Pi, whose own key may log in only from
+localhost), resets the Pi's clone
 (`KERCHUNK_PI_REPO`, default `/home/admin/kerchunk-kiosk`) to `origin/main`,
 builds, installs to `/opt/kerchunk-kiosk` and restarts the backend. It
 restarts `kerchunk-display` only where that unit is enabled, and fails if a
