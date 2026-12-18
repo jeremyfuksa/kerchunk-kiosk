@@ -1,0 +1,7 @@
+[Unit]
+Description=Kerchunk: recover a wedged network link
+After=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kerchunk-net-watchdog

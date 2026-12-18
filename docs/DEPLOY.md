@@ -38,6 +38,15 @@ had the wall disables `kerchunk-display`. It also:
 - installs `/etc/sudoers.d/kerchunk-power`, which lets `kerchunk` run exactly
   `systemctl reboot` and `systemctl poweroff` for the admin's power buttons
   (#378).
+- keeps the journal across reboots (`/etc/systemd/journald.conf.d/kerchunk.conf`,
+  capped at 500M), so `journalctl -b -1` can explain a hang or power-cycle;
+- turns Wi-Fi power save off (`/etc/NetworkManager/conf.d/20-wifi-powersave-off.conf`)
+  and enables `kerchunk-net-watchdog.timer`. Once a minute it pings the default
+  gateway: 3 misses in a row reconnect `wlan0`, 6 reload the `brcmfmac` driver,
+  15 reboot. On 2026-12-17 the onboard Wi-Fi stopped passing traffic while
+  NetworkManager still showed it connected, and the Pi was off the network for
+  14 h. Its log: `journalctl -u kerchunk-net-watchdog`. Ethernet avoids the
+  problem entirely.
 
 **Deploy** from the dev machine with `kiosk/scripts/deploy.sh`. It SSHes to
 `KERCHUNK_PI_HOST` (default `admin@192.168.1.54`), resets the Pi's clone
