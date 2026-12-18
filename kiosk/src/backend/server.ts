@@ -1,4 +1,6 @@
 import type { ModeStore } from "./modeStore.js";
+import { LATCH_DEFAULTS, LatchTracker } from "./latch.js";
+import { RarityIndex, type HourPresenceSource } from "./rarity.js";
 import { HfController, type HfConfig } from "./hf/controller.js";
 import { HF_DEFAULTS, type HfTune, hasCarrier } from "./hf/sweep.js";
 import { isUtility } from "./hf/schedule.js";
@@ -51,6 +53,7 @@ export interface ServerDeps {
   weather?: Pick<NwsWeather, "current">;
   /** Optional durable activity history (ROADMAP Idea 5). */
   history?: Pick<HistoryStore, "record" | "release" | "query" | "heardFreqs" | "sites" | "stats" | "deleteAlert" | "clearAlerts">
+    & Partial<Pick<HistoryStore, "hourPresence">>
     & Partial<Pick<HistoryStore, "setRf">>;
   /** AirPlay receiver (airplay.ts). Absent = no AirPlay routes do anything. */
   airplay?: Pick<AirplayReceiver, "apply" | "setBlocked" | "onPlay" | "onStop" | "status" | "volumeBoostDb" | "overridesMute" | "art">;
@@ -367,6 +370,28 @@ export function createServer(deps: ServerDeps): { server: Server; getConfig: () 
   });
   engine.on((ev) => { if (mode === "hf") hf.onEngineEvent(ev); });
   if (mode === "hf") hf.start();
+
+  // ── The latch (#386): what's on, kept until a look says otherwise. Served whole by
+  // GET /api/signals and as changes over the WebSocket ("latch" / "latchEnd").
+  const rarityIndex = deps.history?.hourPresence ? new RarityIndex(deps.history as HourPresenceSource) : null;
+  const latch = new LatchTracker({
+    opts: () => ({ ...LATCH_DEFAULTS, ...config.latch }),
+    rarity: (freq, now) => rarityIndex?.rarity(freq, now) ?? null,
+    hfHeard: (c, floorDb) => {
+      const o = { ...HF_DEFAULTS, ...(config.hf as HfConfig | undefined) };
+      return hasCarrier(c, o) && c.db - floorDb >= o.minListenDb;
+    },
+    onChange: (c) => deps.wsHub.broadcast(c.kind === "update"
+      ? { type: "latch", signal: c.signal, ts: Date.now() }
+      : { type: "latchEnd", id: c.id, reason: c.reason, ts: c.ts }),
+  });
+  engine.on((ev) => {
+    try { latch.onEvent(ev, mode); } catch (e) { console.error(`[latch] ${(e as Error).message}`); }
+  });
+  const latchTimer = setInterval(() => {
+    try { latch.tick(Date.now()); } catch (e) { console.error(`[latch] ${(e as Error).message}`); }
+  }, 5_000);
+  latchTimer.unref?.();
   const hfStatus = (t: HfTune) => {
     const cands = t.listenHz !== null && hf.listenIsCarrier() ? deps.hfCandidates?.(t.listenHz, Date.now()) ?? [] : [];
     return { ...t, candidate: cands[0] ?? null, others: cands.slice(1).map((c) => c.station) };
@@ -1660,6 +1685,8 @@ export function createServer(deps: ServerDeps): { server: Server; getConfig: () 
         ...(mode === "hf" && hf.current() ? { hf: hfStatus(hf.current()!) } : {}),
       });
     }
+    if (method === "GET" && path === "/api/signals") return json(res, 200, { ts: Date.now(), signals: latch.snapshot() });
+
     if (method === "GET" && path === "/api/hf/log") {
       const nights = deps.receptionLog?.nights() ?? [];
       const asked = new URL(req.url ?? "/", "http://localhost").searchParams.get("night");

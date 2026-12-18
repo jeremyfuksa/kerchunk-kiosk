@@ -1,3 +1,4 @@
+import type { LatchEndReason, LatchSignal } from "../latch.js";
 import type { Channel } from "../config/schema.js";
 import type { Flash } from "../lightning/types.js";
 import type { CoverageKind } from "./coverage.js";
@@ -123,7 +124,8 @@ export interface AircraftTarget {
 export type EngineEvent =
   // `unproven` on active, audible and idle: from a helper that has yet to outlast a stall, so it
   // doesn't prove the engine recovered. The wall keeps its error up until status "running".
-  | { type: "active"; channel: Channel; freq: number; ts: number; unproven?: true }
+  // db: the helper's open level, when it sent one (the latch keeps it as the signal's strength).
+  | { type: "active"; channel: Channel; freq: number; ts: number; unproven?: true; db?: number }
   // Which channel OWNS THE SPEAKER right now (null = silence). Distinct from
   // "active": the wideband engine monitors many channels at once, so several
   // can be active while exactly one is audible (first-active-wins hold).
@@ -131,7 +133,9 @@ export type EngineEvent =
   | { type: "audible"; channel: Channel | null; ts: number; unproven?: true }
   // Per-channel squelch close (idle fires only when ALL channels close) —
   // lets history pair openings with closings for durations.
-  | { type: "release"; channelId: string; ts: number }
+  // reason "hop": the radio left while the channel was still open, so it didn't end (#386).
+  // No reason: the radio heard it end. Consumers that don't care ignore it.
+  | { type: "release"; channelId: string; ts: number; reason?: "hop" }
   | { type: "idle"; ts: number; unproven?: true }
   // Close Call discovery: strong RF on a non-configured frequency in the
   // tuned window. The server persists it as a disabled channel; any audio
@@ -183,6 +187,9 @@ export type EngineEvent =
   // service). Synthesized by the server, like "alert".
   | { type: "reload"; ts: number }
   | { type: "statusChanged"; ts: number }
+  // The latch (#386): server-made, WS only. One signal changed, or one stopped being shown.
+  | { type: "latch"; signal: LatchSignal; ts: number }
+  | { type: "latchEnd"; id: string; reason: LatchEndReason; ts: number }
   // AirPlay started, stopped or changed track (airplay.ts): the wall re-reads GET /api/airplay.
   | { type: "airplay"; ts: number }
   | { type: "error"; code: string; message: string; ts: number };

@@ -161,6 +161,7 @@ additionally removes orphans (recorded on a hit that never filed) and enforces
 | --- | --- | --- |
 | GET | `/api/system` | System stats snapshot + `safetyMode` + health verdict (`healthy`/`stressed`/`trouble`) + `limits` (`{ tripC, warnC }` from `config.thermal`) + `coreCount` + `scanCoverage` (below). On a Pi each sample also carries `underVoltage` and `underVoltageSinceBoot` (from `vcgencmd get_throttled`), and `throttled` comes from the same flags. |
 | GET | `/api/status` | See above (external consumer). |
+| GET | `/api/signals` | The latch (#386): every signal shown as on, `{ ts, signals }`, oldest first. Each signal: `id`, `freq`, `radio` (`city`, `cb`, `shortwave`), `state` (`live`, `dimming` after one missed look, `fading` when nothing has looked for `config.latch.fadeAfterMs` / `swFadeAfterMs`), `firstSeen`, `lastConfirmed` (ms; the true ends fall between looks), `looksConfirmed`, `looksMissed`, `db` (open level; dB over the floor for shortwave; `null` if never sent), `rarity` (0 = heard at this local hour every recorded day of the last 30, 1 = never; `null` without history), and `alphaTag`, `tags`, `lat`, `lon` when known. Shortwave ids are `sw_<hz>`, from the HF survey. Load this once, then follow `latch` / `latchEnd` on the WS. Knobs: `config.latch` (`fullLookMs` 650, `missesToClose` 2, `fadeAfterMs` 5 min, `swFadeAfterMs` 45 min, `forgetAfterMs` 1 h, `closeCallMs` 60 s). |
 | GET | `/api/hf/log` | HF reception log: `{ nights, night, rows }`, `?night=YYYY-MM-DD` (default latest). A row's `playedTs` is when it last played, `null` if never. |
 | GET | `/api/logs` | See above (external consumer). |
 | GET | `/api/weather` | See above (external consumer). |
@@ -203,7 +204,7 @@ additionally removes orphans (recorded on a hit that never filed) and enforces
 One JSON message per event, `EngineEvent` union
 (`kiosk/src/backend/engine/ScannerEngine.ts`): `active`, `audible`,
 `release`, `idle`, `closecall`, `rf`, `tone`, `same`, `signal`, `tuned`,
-`alert`, `aircraft`, `radar`, `lightning`, `status`, `statusChanged` (the mode or HF station changed: poll `/api/status`), `warmup`, `reload`, `error`. `active`, `audible` and `idle` may carry `unproven: true`: they come from a helper restarted after a failure that hasn't yet outlasted a stall, so they don't clear an error (`status` `running` does). `tone`
+`alert`, `aircraft`, `radar`, `lightning`, `status`, `statusChanged` (the mode or HF station changed: poll `/api/status`), `warmup`, `reload`, `error`, `latch` (`{ signal }`: one latched signal, as in `GET /api/signals`, is new or changed) and `latchEnd` (`{ id, reason }`: it stopped being shown; `reason` is `ended`, `missed`, `timer` for Close Call, or `forgotten`). `release` carries `reason: "hop"` when the radio left while the channel was still open, and none when the radio heard it end. `active` carries `db`, the helper's open level, when it sent one. `active`, `audible` and `idle` may carry `unproven: true`: they come from a helper restarted after a failure that hasn't yet outlasted a stall, so they don't clear an error (`status` `running` does). `tone`
 (`{ channelId, ctcssHz?, dcs? }`) is the CTCSS tone and/or DCS code heard on
 an open FM channel, once per transmission; `dcs` is in its on-air normal form
 (`"047N"` for a `023I` transmitter — the two are identical on air). The server

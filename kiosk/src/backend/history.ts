@@ -262,6 +262,32 @@ export class HistoryStore {
     return Number(this.db.prepare("DELETE FROM events WHERE kind = 'alert'").run().changes);
   }
 
+  /** For rarity (#386): on how many days since `sinceMs` each frequency was heard during local
+   *  hour `hour`, and how many of those days had any recording at all. Local = the process's
+   *  time zone, the wall clock's. One indexed range read per day (about 30 small ones): a single
+   *  strftime scan over a month of rows took 1.9 s on the Pi, blocking the server. */
+  hourPresence(sinceMs: number, untilMs: number, hour: number): { days: Map<number, number>; covered: number } {
+    const heard = this.db.prepare(`SELECT DISTINCT freq FROM events WHERE kind = 'active' AND ts >= ? AND ts < ?`);
+    const anyRow = this.db.prepare(`SELECT 1 AS x FROM events WHERE ts >= ? AND ts < ? LIMIT 1`);
+    const days = new Map<number, number>();
+    let covered = 0;
+    const d = new Date(sinceMs);
+    d.setHours(0, 0, 0, 0);
+    for (; d.getTime() <= untilMs; d.setDate(d.getDate() + 1)) {
+      const dayStart = d.getTime();
+      const nextDay = new Date(d); nextDay.setDate(d.getDate() + 1);
+      if (nextDay.getTime() <= sinceMs) continue;
+      if (!anyRow.get(Math.max(dayStart, sinceMs), nextDay.getTime())) continue;
+      covered++;
+      const from = new Date(d); from.setHours(hour, 0, 0, 0);
+      const to = new Date(d); to.setHours(hour + 1, 0, 0, 0);
+      for (const r of heard.all(from.getTime(), to.getTime()) as Array<{ freq: number }>) {
+        days.set(r.freq, (days.get(r.freq) ?? 0) + 1);
+      }
+    }
+    return { days, covered };
+  }
+
   /** Drop rows beyond the retention window (call at boot + daily). */
   prune(): void {
     const cutoff = Date.now() - this.retentionDays * 86_400_000;
