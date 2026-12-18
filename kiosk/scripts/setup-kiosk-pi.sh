@@ -49,7 +49,8 @@ sudo apt-get update
 # shairport-sync: the AirPlay receiver, spawned by the backend (src/backend/airplay.ts).
 # curl: also shairport-sync's play/stop hooks back into the backend.
 # rsync: the install step below, and deploy.sh.
-sudo apt-get install -y rtl-sdr multimon-ng alsa-utils curl ca-certificates shairport-sync rsync \
+# iw: turns Wi-Fi power save off on the live link (the network watchdog, below).
+sudo apt-get install -y rtl-sdr multimon-ng alsa-utils curl ca-certificates shairport-sync rsync iw \
   cmake pkg-config libfftw3-dev nlohmann-json3-dev libasound2-dev librtlsdr-dev
 if [ "$WITH_DISPLAY" -eq 1 ]; then
   # wlrctl: warps cage's compositor cursor into the corner (the display unit's
@@ -158,6 +159,24 @@ echo "[setup] Tuning VM for zram swap on this low-RAM Pi..."
 sudo cp "$REPO_DIR/systemd/99-kerchunk-zram.conf" /etc/sysctl.d/99-kerchunk-zram.conf
 sudo sysctl --system >/dev/null 2>&1 || true
 
+echo "[setup] Keeping the journal across reboots (capped at 500M)..."
+sudo install -d /etc/systemd/journald.conf.d /var/log/journal
+sudo cp "$REPO_DIR/systemd/journald-kerchunk.conf" /etc/systemd/journald.conf.d/kerchunk.conf
+sudo systemctl restart systemd-journald
+sudo journalctl --flush   # move the /run journal to /var/log/journal now, not at next boot
+
+echo "[setup] Wi-Fi power save off + network watchdog..."
+# The onboard Wi-Fi (brcmfmac) once stopped passing traffic for 14 h while
+# NetworkManager still showed it connected. Power save is a known trigger. The
+# watchdog pings the gateway every minute: 3 misses reconnect wlan0, 6 reload the
+# driver, 15 reboot. Harmless on Ethernet: the gateway answers and it does nothing.
+sudo install -d /etc/NetworkManager/conf.d
+sudo cp "$REPO_DIR/systemd/nm-wifi-powersave-off.conf" /etc/NetworkManager/conf.d/20-wifi-powersave-off.conf
+sudo install -m 0755 "$REPO_DIR/scripts/net-watchdog.sh" /usr/local/sbin/kerchunk-net-watchdog
+sudo cp "$REPO_DIR/systemd/kerchunk-net-watchdog.service" "$REPO_DIR/systemd/kerchunk-net-watchdog.timer" /etc/systemd/system/
+# Applies now without dropping the link; the NetworkManager setting covers reboots.
+sudo /usr/sbin/iw dev wlan0 set power_save off 2>/dev/null || true
+
 echo "[setup] Disabling appliance-useless services (kiosk needs no Bluetooth / removable-media mgmt)..."
 sudo systemctl disable --now bluetooth.service 2>/dev/null || true
 sudo systemctl disable --now udisks2.service 2>/dev/null || true
@@ -199,6 +218,7 @@ sudo systemctl daemon-reload
 # enable --now would leave it running the old build.
 sudo systemctl enable kerchunk-kiosk.service
 sudo systemctl restart kerchunk-kiosk.service
+sudo systemctl enable --now kerchunk-net-watchdog.timer
 if [ "$WITH_DISPLAY" -eq 1 ]; then
   # Enable the local display only if a screen is attached; safe to enable anyway.
   sudo systemctl enable --now kerchunk-display.service || true
