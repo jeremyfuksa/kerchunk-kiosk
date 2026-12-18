@@ -101,8 +101,9 @@ running helper is safe.
 
 ## Deploy
 
-**The Pi:** `kiosk/scripts/deploy.sh` from the dev machine (or run on the Pi
-itself with `KERCHUNK_PI_HOST` pointing at it). It resets the Pi's clone to
+**The Pi:** `kiosk/scripts/deploy.sh` from the dev machine or on the Pi itself;
+it targets `admin@kiosk.local`, or `admin@localhost` on the Pi
+(`KERCHUNK_PI_HOST` overrides). It resets the Pi's clone to
 `origin/main`, builds, installs to `/opt/kerchunk-kiosk` and restarts
 `kerchunk-kiosk`. It needs passwordless `sudo` for the SSH user, which the
 Pi's `admin` user has. There is one service, `kerchunk-kiosk`; no wall runs on the Pi.
